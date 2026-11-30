@@ -551,18 +551,33 @@ function syncVisualData(s) {
 
   if (s.mode === 'BUBBLE') {
     const opts = s.options || [];
+    const nOpts = Math.max(1, opts.length);
     opts.forEach((o, i) => {
       const count = st.counts?.[o.key] || 0;
       if (!bubbles.has(o.key)) {
-        const angle = (i / Math.max(1, opts.length)) * Math.PI * 2;
+        const laneX = W * 0.22 + ((i + 0.5) / nOpts) * (W * 0.56);
         bubbles.set(o.key, {
           key: o.key, label: o.label, color: COLORS[i % COLORS.length],
-          x: W / 2 + Math.cos(angle) * 180, y: H * 0.57 + Math.sin(angle) * 120,
-          vx: 0, vy: 0, r: 68, targetR: 68, count,
+          x: laneX + (Math.random() - 0.5) * 40,
+          y: H * 0.34 + (i % 2) * 35,
+          vx: (Math.random() - 0.5) * 2.5,
+          vy: 0,
+          r: 70, targetR: 70, count,
+          pulse: 0, popDelta: 0,
         });
+      } else {
+        const b = bubbles.get(o.key);
+        const delta = count - b.count;
+        if (delta > 0) {
+          const jump = Math.min(23, 11.5 + Math.sqrt(delta) * 3.4);
+          b.vy = Math.min(b.vy, 0) - jump;
+          b.vx += (Math.random() - 0.5) * 5.5;
+          b.pulse = 1;
+          b.popDelta = delta;
+        }
+        b.count = count;
+        b.label = o.label;
       }
-      const b = bubbles.get(o.key);
-      b.count = count; b.label = o.label;
     });
   } else if (s.mode === 'QUADRANT') {
     const pts = st.recentPoints || [];
@@ -1046,69 +1061,189 @@ function drawBackdrop(t) {
   }
 }
 
+function wrapBubbleText(text, maxWidth, font) {
+  ctx.font = font;
+  const s = String(text || '');
+  if (ctx.measureText(s).width <= maxWidth) return [s];
+  const mid = Math.ceil(s.length / 2);
+  let best = mid;
+  for (let i = 1; i < s.length - 1; i++) {
+    if (/[、，,。．\s/／・]/.test(s[i]) && Math.abs(i - mid) < Math.abs(best - mid)) best = i + 1;
+  }
+  const l1 = s.slice(0, best).trim();
+  const l2 = s.slice(best).trim();
+  return l2 ? [l1, l2] : [l1];
+}
+
 function drawBubbleMode() {
   const arr = Array.from(bubbles.values());
   if (arr.length === 0) return;
   const light = isLightTheme();
   const maxC = Math.max(1, ...arr.map(b => b.count));
   const leader = arr.reduce((a, b) => (b.count > a.count ? b : a), arr[0]);
-  const cy = H * 0.58;
-  const baseR = Math.min(W, H) * 0.08;
-  const maxAdd = Math.min(W, H) * 0.13;
+  const baseR = Math.min(W, H) * 0.088;
+  const maxAdd = Math.min(W, H) * 0.135;
+  const ceilY = 175;
+  const floorY = H - 34;
+  const wallPad = 36;
+  const gravity = 0.44;
+
+  // Draw subtle gravity floor line
+  ctx.save();
+  ctx.strokeStyle = light ? 'rgba(15,23,42,0.12)' : 'rgba(148,163,184,0.16)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(wallPad, floorY);
+  ctx.lineTo(W - wallPad, floorY);
+  ctx.stroke();
+  ctx.restore();
 
   for (const b of arr) {
     b.targetR = baseR + Math.sqrt(b.count / maxC) * maxAdd;
-    b.r += (b.targetR - b.r) * 0.08;
-    b.vx += (W / 2 - b.x) * 0.0018;
-    b.vy += (cy - b.y) * 0.0018;
-    b.vx *= 0.9; b.vy *= 0.9;
-    b.x += b.vx; b.y += b.vy;
+    b.r += (b.targetR - b.r) * 0.12;
+    b.pulse = (b.pulse || 0) * 0.91;
+    if (b.pulse < 0.02) b.pulse = 0;
+
+    // Gravity + gentle center pull + air damping
+    b.vy += gravity;
+    b.vx += (W / 2 - b.x) * 0.00042;
+    b.vx *= 0.985;
+    b.vy *= 0.992;
+    b.x += b.vx;
+    b.y += b.vy;
+
+    // Side walls
+    if (b.x - b.r < wallPad) {
+      b.x = wallPad + b.r;
+      b.vx = Math.abs(b.vx) * 0.72;
+    } else if (b.x + b.r > W - wallPad) {
+      b.x = W - wallPad - b.r;
+      b.vx = -Math.abs(b.vx) * 0.72;
+    }
+
+    // Ceiling
+    if (b.y - b.r < ceilY) {
+      b.y = ceilY + b.r;
+      b.vy = Math.abs(b.vy) * 0.55;
+    }
+
+    // Gravity floor bounce
+    if (b.y + b.r >= floorY) {
+      b.y = floorY - b.r;
+      if (b.vy > 0) {
+        b.vy = b.vy > 1.2 ? -b.vy * 0.62 : 0;
+      }
+      b.vx *= 0.93;
+    }
   }
 
-  for (let i = 0; i < arr.length; i++) {
-    for (let j = i + 1; j < arr.length; j++) {
-      const a = arr[i], b = arr[j];
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const minDist = a.r + b.r + 18;
-      if (dist < minDist) {
-        const push = (minDist - dist) * 0.06;
-        const nx = dx / dist, ny = dy / dist;
-        a.vx -= nx * push; a.vy -= ny * push;
-        b.vx += nx * push; b.vy += ny * push;
+  // Elastic bubble-to-bubble collisions
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        const a = arr[i], b = arr[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.001;
+        const minDist = a.r + b.r + 14;
+        if (dist < minDist) {
+          const nx = dx / dist, ny = dy / dist;
+          const overlap = (minDist - dist) * 0.5;
+          a.x -= nx * overlap; a.y -= ny * overlap;
+          b.x += nx * overlap; b.y += ny * overlap;
+
+          const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+          const velAlongNormal = rvx * nx + rvy * ny;
+          if (velAlongNormal < 0) {
+            const restitution = 0.72;
+            const impulse = -(1 + restitution) * velAlongNormal * 0.5;
+            a.vx -= impulse * nx; a.vy -= impulse * ny;
+            b.vx += impulse * nx; b.vy += impulse * ny;
+          }
+        }
       }
     }
   }
 
   for (const b of arr) {
     const isLeader = leader.count > 0 && b === leader;
+    const drawR = b.r * (1 + (b.pulse || 0) * 0.11);
+
+    // Expanding shockwave ring on new vote
+    if ((b.pulse || 0) > 0.08) {
+      ctx.save();
+      ctx.globalAlpha = b.pulse * 0.65;
+      ctx.strokeStyle = isLeader ? '#fbbf24' : b.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, drawR + (1 - b.pulse) * 44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
-    ctx.shadowColor = isLeader ? '#fbbf24' : b.color;
-    ctx.shadowBlur = isLeader ? 42 : 22;
-    const grad = ctx.createRadialGradient(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.1, b.x, b.y, b.r);
-    grad.addColorStop(0, '#ffffff66');
-    grad.addColorStop(0.55, b.color + 'dd');
-    grad.addColorStop(1, b.color + '88');
+    ctx.shadowColor = isLeader ? '#f59e0b' : (light ? 'rgba(15,23,42,0.22)' : b.color);
+    ctx.shadowBlur = isLeader ? 34 : 20;
+    const grad = ctx.createRadialGradient(b.x - drawR * 0.28, b.y - drawR * 0.28, drawR * 0.08, b.x, b.y, drawR);
+    grad.addColorStop(0, b.color + 'eb');
+    grad.addColorStop(0.65, b.color + 'f5');
+    grad.addColorStop(1, b.color);
     ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = isLeader ? 4.5 : 2;
-    ctx.strokeStyle = isLeader ? '#fbbf24' : (light ? '#ffffffaa' : '#ffffff55');
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2); ctx.fill();
+
+    // Subtle top specular highlight without washing out text area
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(b.x - drawR * 0.26, b.y - drawR * 0.48, drawR * 0.34, drawR * 0.16, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineWidth = isLeader ? 5 : 2.5;
+    ctx.strokeStyle = isLeader ? '#fbbf24' : (light ? 'rgba(15,23,42,0.2)' : 'rgba(255,255,255,0.45)');
+    ctx.beginPath(); ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 
+    // High-contrast wrapped label + vote count
+    const labelSize = Math.max(16, Math.round(drawR * 0.185));
+    const labelFont = `800 ${labelSize}px "Noto Sans TC",sans-serif`;
+    const lines = wrapBubbleText(b.label, drawR * 1.62, labelFont);
+    const countSize = Math.max(19, Math.round(drawR * 0.24));
+    const countFont = `900 ${countSize}px "Noto Sans TC",sans-serif`;
+
+    ctx.save();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${Math.max(16, Math.round(b.r * 0.19))}px "Noto Sans TC",sans-serif`;
-    ctx.fillText(b.label, b.x, b.y - 4, b.r * 1.72);
-    ctx.font = `900 ${Math.max(18, Math.round(b.r * 0.24))}px "Noto Sans TC",sans-serif`;
-    ctx.fillStyle = '#f0f9ff';
-    ctx.fillText(`${b.count} 票`, b.x, b.y + Math.max(22, b.r * 0.27));
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+
+    const lineGap = labelSize * 1.22;
+    const startY = lines.length > 1 ? (b.y - lineGap * 0.65) : (b.y - 6);
+    ctx.font = labelFont;
+    lines.forEach((ln, idx) => {
+      const ly = startY + idx * lineGap;
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(15,23,42,0.78)';
+      ctx.strokeText(ln, b.x, ly, drawR * 1.68);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(ln, b.x, ly, drawR * 1.68);
+    });
+
+    const countY = lines.length > 1 ? (startY + lines.length * lineGap + countSize * 0.55) : (b.y + Math.max(24, drawR * 0.29));
+    ctx.font = countFont;
+    ctx.lineWidth = 5.5;
+    ctx.strokeStyle = 'rgba(15,23,42,0.82)';
+    ctx.strokeText(`${b.count} 票`, b.x, countY);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(`${b.count} 票`, b.x, countY);
 
     if (isLeader) {
-      ctx.font = '800 17px "Noto Sans TC",sans-serif';
-      ctx.fillStyle = light ? '#d97706' : '#fde047';
-      ctx.fillText('👑 最受關注首選', b.x, b.y - b.r - 14);
+      ctx.font = '800 18px "Noto Sans TC",sans-serif';
+      ctx.lineWidth = light ? 4 : 5;
+      ctx.strokeStyle = light ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.85)';
+      const badgeY = Math.max(ceilY + 18, b.y - drawR - 14);
+      ctx.strokeText('👑 最受關注首選', b.x, badgeY);
+      ctx.fillStyle = light ? '#b45309' : '#fde047';
+      ctx.fillText('👑 最受關注首選', b.x, badgeY);
     }
+    ctx.restore();
   }
 }
 
