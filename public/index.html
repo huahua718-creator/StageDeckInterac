@@ -459,7 +459,9 @@ let lastAppliedTheme = '';
 
 // Canvas visual states
 const bubbles = new Map();
-let spectrumTilt = 0, spectrumAvgLerp = 50;
+let spectrumTilt = 0, spectrumTiltVel = 0, spectrumAvgLerp = 50;
+let spectrumSand = [], seenSpectrumInit = false, seenSpectrumLeft = 0, seenSpectrumRight = 0;
+let spectrumLeftLerp = 0, spectrumRightLerp = 0;
 const quadParticles = [];
 let seenQuadCount = 0;
 const treeLeaves = [], treeBeams = [];
@@ -539,6 +541,9 @@ function applyTheme(cfg) {
 function resetVisualCaches(slideId) {
   lastSlideId = slideId;
   bubbles.clear();
+  spectrumTilt = 0; spectrumTiltVel = 0; spectrumAvgLerp = 50;
+  spectrumSand = []; seenSpectrumInit = false; seenSpectrumLeft = 0; seenSpectrumRight = 0;
+  spectrumLeftLerp = 0; spectrumRightLerp = 0;
   quadParticles.length = 0; seenQuadCount = 0;
   treeLeaves.length = 0; treeBeams.length = 0; seenTreeCount = 0;
   danmakuItems.length = 0; seenDanmakuIds.clear();
@@ -579,6 +584,37 @@ function syncVisualData(s) {
         b.label = o.label;
       }
     });
+  } else if (s.mode === 'SPECTRUM') {
+    const k1 = s.options?.[0]?.key || 'opt_1';
+    const k2 = s.options?.[1]?.key || 'opt_2';
+    const lc = st.counts?.[k1] || 0;
+    const rc = st.counts?.[k2] || 0;
+    if (!seenSpectrumInit) {
+      seenSpectrumInit = true;
+      seenSpectrumLeft = lc;
+      seenSpectrumRight = rc;
+    } else {
+      const spawnSideSand = (side, delta) => {
+        const n = Math.min(48, Math.max(6, delta * 9));
+        for (let i = 0; i < n; i++) {
+          spectrumSand.push({
+            side,
+            ox: (Math.random() - 0.5) * 46,
+            y: 170 + Math.random() * 28,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: 1.5 + Math.random() * 2.8,
+            r: 2.3 + Math.random() * 2.5,
+            delay: Math.floor(Math.random() * 14),
+            shade: Math.random(),
+          });
+        }
+        if (spectrumSand.length > 360) spectrumSand.splice(0, spectrumSand.length - 360);
+      };
+      if (lc > seenSpectrumLeft) spawnSideSand('left', lc - seenSpectrumLeft);
+      if (rc > seenSpectrumRight) spawnSideSand('right', rc - seenSpectrumRight);
+      seenSpectrumLeft = lc;
+      seenSpectrumRight = rc;
+    }
   } else if (s.mode === 'QUADRANT') {
     const pts = st.recentPoints || [];
     if (pts.length < seenQuadCount) { quadParticles.length = 0; seenQuadCount = 0; }
@@ -1249,51 +1285,254 @@ function drawBubbleMode() {
 
 function drawSpectrumMode(s) {
   const light = isLightTheme();
+  const k1 = s.options?.[0]?.key || 'opt_1';
+  const k2 = s.options?.[1]?.key || 'opt_2';
+  const leftCount = s.stats?.counts?.[k1] || 0;
+  const rightCount = s.stats?.counts?.[k2] || 0;
+  const totalVotes = s.stats?.totalVotes || (leftCount + rightCount);
+
+  spectrumLeftLerp += (leftCount - spectrumLeftLerp) * 0.1;
+  spectrumRightLerp += (rightCount - spectrumRightLerp) * 0.1;
+
+  // Tilt follows whichever side has more votes/weight (left heavy -> counter-clockwise -, right heavy -> clockwise +)
   const avg = s.stats?.avgSpectrum ?? 50;
   spectrumAvgLerp += (avg - spectrumAvgLerp) * 0.08;
-  const targetTilt = ((spectrumAvgLerp - 50) / 50) * 0.22;
-  spectrumTilt += (targetTilt - spectrumTilt) * 0.08;
+  const countBias = (leftCount + rightCount) > 0
+    ? (rightCount - leftCount) / Math.max(4, leftCount + rightCount)
+    : 0;
+  const avgBias = (spectrumAvgLerp - 50) / 50;
+  const targetTilt = Math.max(-0.26, Math.min(0.26, (avgBias * 0.55 + countBias * 0.45) * 0.27));
 
-  const cx = W / 2, cy = H * 0.62;
-  const barW = Math.min(W * 0.72, 1000);
+  // Spring-damper physical oscillation for beam
+  const springForce = (targetTilt - spectrumTilt) * 0.085;
+  spectrumTiltVel = (spectrumTiltVel + springForce) * 0.85;
+  spectrumTilt += spectrumTiltVel;
+
+  const cx = W / 2;
+  const pivotY = H * 0.44;
+  const armHalf = Math.min(W * 0.28, 350);
+  const hangLen = Math.min(H * 0.23, 175);
+  const panW = Math.min(220, armHalf * 0.68);
+  const baseTopY = Math.min(H - 58, pivotY + hangLen + 115);
+
   const leftLabel = s.options?.[0]?.label || '左端';
   const rightLabel = s.options?.[1]?.label || '右端';
-  const leftPct = Math.round(100 - spectrumAvgLerp);
+  const leftPct = (leftCount + rightCount) > 0
+    ? Math.round((leftCount / (leftCount + rightCount)) * 100)
+    : Math.round(100 - spectrumAvgLerp);
   const rightPct = 100 - leftPct;
 
-  ctx.fillStyle = light ? '#94a3b8' : '#334155';
-  ctx.beginPath();
-  ctx.moveTo(cx, cy + 16); ctx.lineTo(cx - 48, cy + 110); ctx.lineTo(cx + 48, cy + 110);
-  ctx.closePath(); ctx.fill();
+  const brassDark = light ? '#78350f' : '#92400e';
+  const brassMid = light ? '#b45309' : '#d97706';
+  const brassBright = light ? '#d97706' : '#fbbf24';
 
+  // 1. Center Pillar & Stepped Base
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(spectrumTilt);
-  const grad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0);
-  grad.addColorStop(0, '#0ea5e9');
-  grad.addColorStop(0.5, '#6366f1');
-  grad.addColorStop(1, '#ec4899');
-  ctx.shadowColor = '#6366f1';
-  ctx.shadowBlur = 24;
-  ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.roundRect(-barW / 2, -14, barW, 28, 14); ctx.fill();
+  const baseGrad = ctx.createLinearGradient(cx - 120, baseTopY, cx + 120, baseTopY);
+  baseGrad.addColorStop(0, brassDark);
+  baseGrad.addColorStop(0.5, brassBright);
+  baseGrad.addColorStop(1, brassDark);
+  ctx.fillStyle = baseGrad;
+  ctx.beginPath(); ctx.roundRect(cx - 110, baseTopY, 220, 18, 9); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(cx - 64, baseTopY - 14, 128, 16, 8); ctx.fill();
+
+  const colGrad = ctx.createLinearGradient(cx - 12, pivotY, cx + 12, pivotY);
+  colGrad.addColorStop(0, brassDark);
+  colGrad.addColorStop(0.45, brassBright);
+  colGrad.addColorStop(1, brassDark);
+  ctx.fillStyle = colGrad;
+  ctx.beginPath(); ctx.roundRect(cx - 11, pivotY - 10, 22, baseTopY - pivotY, 10); ctx.fill();
+
+  // Graduated equilibrium arc below pivot
+  ctx.strokeStyle = light ? 'rgba(120,53,15,0.28)' : 'rgba(251,191,36,0.32)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, pivotY, 64, Math.PI * 0.25, Math.PI * 0.75);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, pivotY + 58); ctx.lineTo(cx, pivotY + 72);
+  ctx.stroke();
   ctx.restore();
 
+  // 2. Equal-Arm Beam + Pointer Needle
+  ctx.save();
+  ctx.translate(cx, pivotY);
+  ctx.rotate(spectrumTilt);
+  ctx.shadowColor = light ? 'rgba(120,53,15,0.22)' : 'rgba(251,191,36,0.35)';
+  ctx.shadowBlur = 16;
+
+  const beamGrad = ctx.createLinearGradient(-armHalf, 0, armHalf, 0);
+  beamGrad.addColorStop(0, '#0ea5e9');
+  beamGrad.addColorStop(0.28, brassMid);
+  beamGrad.addColorStop(0.5, brassBright);
+  beamGrad.addColorStop(0.72, brassMid);
+  beamGrad.addColorStop(1, '#ec4899');
+  ctx.fillStyle = beamGrad;
+  ctx.beginPath();
+  ctx.moveTo(-armHalf - 10, -5);
+  ctx.lineTo(0, -13);
+  ctx.lineTo(armHalf + 10, -5);
+  ctx.lineTo(armHalf + 10, 5);
+  ctx.lineTo(0, 11);
+  ctx.lineTo(-armHalf - 10, 5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Equilibrium pointer needle attached to beam
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = brassBright;
+  ctx.beginPath();
+  ctx.moveTo(-5, 6); ctx.lineTo(5, 6); ctx.lineTo(0, 62);
+  ctx.closePath(); ctx.fill();
+
+  // Center pivot jewel & end finials
+  ctx.fillStyle = light ? '#fffbeb' : '#1e293b';
+  ctx.strokeStyle = brassBright;
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-armHalf, 0, 8, 0, Math.PI * 2); ctx.fillStyle = '#0ea5e9'; ctx.fill();
+  ctx.beginPath(); ctx.arc(armHalf, 0, 8, 0, Math.PI * 2); ctx.fillStyle = '#ec4899'; ctx.fill();
+  ctx.restore();
+
+  // World hook coordinates at both ends of equal arms
+  const cosT = Math.cos(spectrumTilt), sinT = Math.sin(spectrumTilt);
+  const leftHookX = cx - cosT * armHalf;
+  const leftHookY = pivotY - sinT * armHalf;
+  const rightHookX = cx + cosT * armHalf;
+  const rightHookY = pivotY + sinT * armHalf;
+
+  const maxSide = Math.max(4, leftCount, rightCount);
+  const leftPileH = spectrumLeftLerp > 0.05 ? Math.min(76, 12 + Math.sqrt(spectrumLeftLerp / maxSide) * 64) : 0;
+  const rightPileH = spectrumRightLerp > 0.05 ? Math.min(76, 12 + Math.sqrt(spectrumRightLerp / maxSide) * 64) : 0;
+
+  const drawPanAndPile = (hx, hy, pileH, sideColor, lightColor, darkColor, voteCnt) => {
+    const panY = hy + hangLen;
+    // Suspension chains hang straight down vertically under gravity
+    ctx.save();
+    ctx.strokeStyle = light ? 'rgba(120,53,15,0.55)' : 'rgba(251,191,36,0.58)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + 6); ctx.lineTo(hx - panW * 0.44, panY);
+    ctx.moveTo(hx, hy + 6); ctx.lineTo(hx + panW * 0.44, panY);
+    ctx.moveTo(hx, hy + 6); ctx.lineTo(hx, panY - 6);
+    ctx.stroke();
+
+    // Sand mound inside pan
+    if (pileH > 0.5) {
+      const moundW = panW * 0.42;
+      const sg = ctx.createLinearGradient(hx, panY - pileH, hx, panY + 4);
+      sg.addColorStop(0, lightColor);
+      sg.addColorStop(0.55, sideColor);
+      sg.addColorStop(1, darkColor);
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(hx - moundW, panY);
+      ctx.quadraticCurveTo(hx - moundW * 0.45, panY - pileH * 0.45, hx, panY - pileH);
+      ctx.quadraticCurveTo(hx + moundW * 0.45, panY - pileH * 0.45, hx + moundW, panY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle sand grain sparkle dots on the mound
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      for (let g = 0; g < Math.min(18, Math.ceil(pileH / 4)); g++) {
+        const gx = hx + Math.sin(g * 12.7) * moundW * 0.52 * (1 - g / 24);
+        const gy = panY - 5 - ((g * 17) % Math.max(6, pileH * 0.72));
+        ctx.fillRect(gx, gy, 2.2, 2.2);
+      }
+    }
+
+    // Weighing pan bowl
+    const pg = ctx.createLinearGradient(hx - panW / 2, panY, hx + panW / 2, panY);
+    pg.addColorStop(0, brassDark);
+    pg.addColorStop(0.5, brassBright);
+    pg.addColorStop(1, brassDark);
+    ctx.fillStyle = pg;
+    ctx.strokeStyle = sideColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(hx - panW / 2, panY);
+    ctx.lineTo(hx + panW / 2, panY);
+    ctx.quadraticCurveTo(hx + panW * 0.4, panY + 24, hx, panY + 24);
+    ctx.quadraticCurveTo(hx - panW * 0.4, panY + 24, hx - panW / 2, panY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Vote count pill directly under pan
+    ctx.textAlign = 'center';
+    ctx.fillStyle = sideColor;
+    ctx.font = '900 22px "Noto Sans TC",sans-serif';
+    ctx.fillText(`${voteCnt} 票`, hx, panY + 52);
+    ctx.restore();
+    return panY;
+  };
+
+  const leftPanY = drawPanAndPile(leftHookX, leftHookY, leftPileH, '#0ea5e9', '#bae6fd', '#0369a1', leftCount);
+  const rightPanY = drawPanAndPile(rightHookX, rightHookY, rightPileH, '#ec4899', '#fbcfe8', '#9d174d', rightCount);
+
+  // 3. Falling Sand Particles raining onto Left / Right Pans
+  for (let i = spectrumSand.length - 1; i >= 0; i--) {
+    const p = spectrumSand[i];
+    if (p.delay > 0) { p.delay--; continue; }
+    p.vy += 0.36;
+    p.y += p.vy;
+    p.ox += p.vx;
+    const isLeft = p.side === 'left';
+    const targetX = (isLeft ? leftHookX : rightHookX) + p.ox;
+    const surfaceY = (isLeft ? leftPanY - leftPileH * 0.65 : rightPanY - rightPileH * 0.65);
+
+    ctx.fillStyle = isLeft
+      ? (p.shade > 0.45 ? '#38bdf8' : '#e0f2fe')
+      : (p.shade > 0.45 ? '#f472b6' : '#fce7f3');
+    ctx.beginPath();
+    ctx.arc(targetX, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (p.y >= surfaceY) {
+      spectrumTiltVel += isLeft ? -0.00055 : 0.00055;
+      spectrumSand.splice(i, 1);
+    }
+  }
+
+  // 4. Side Percentages & Wrapped Labels
+  const labelTopY = Math.max(198, pivotY - 125);
+  const maxTextW = Math.max(200, armHalf * 0.92);
+  ctx.save();
   ctx.textAlign = 'left';
+  const lxText = Math.max(48, cx - armHalf - panW * 0.35);
   ctx.fillStyle = '#0ea5e9';
-  ctx.font = '900 54px "Noto Sans TC",sans-serif';
-  ctx.fillText(`${leftPct}%`, cx - barW / 2, cy - 110);
+  ctx.font = '900 46px "Noto Sans TC",sans-serif';
+  ctx.fillText(`${leftPct}%`, lxText, labelTopY);
   ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
-  ctx.font = '700 25px "Noto Sans TC",sans-serif';
-  ctx.fillText(leftLabel, cx - barW / 2, cy - 68, barW * 0.45);
+  const lFont = '700 22px "Noto Sans TC",sans-serif';
+  wrapBubbleText(leftLabel, maxTextW, lFont).forEach((ln, idx) => {
+    ctx.fillText(ln, lxText, labelTopY + 34 + idx * 28, maxTextW);
+  });
 
   ctx.textAlign = 'right';
+  const rxText = Math.min(W - 48, cx + armHalf + panW * 0.35);
   ctx.fillStyle = '#ec4899';
-  ctx.font = '900 54px "Noto Sans TC",sans-serif';
-  ctx.fillText(`${rightPct}%`, cx + barW / 2, cy - 110);
+  ctx.font = '900 46px "Noto Sans TC",sans-serif';
+  ctx.fillText(`${rightPct}%`, rxText, labelTopY);
   ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
-  ctx.font = '700 25px "Noto Sans TC",sans-serif';
-  ctx.fillText(rightLabel, cx + barW / 2, cy - 68, barW * 0.45);
+  wrapBubbleText(rightLabel, maxTextW, lFont).forEach((ln, idx) => {
+    ctx.fillText(ln, rxText, labelTopY + 34 + idx * 28, maxTextW);
+  });
+
+  // Equilibrium status footer below base
+  ctx.textAlign = 'center';
+  ctx.fillStyle = light ? '#475569' : '#cbd5e1';
+  ctx.font = '700 18px "Noto Sans TC",sans-serif';
+  const diff = leftCount - rightCount;
+  const statusTxt = totalVotes === 0
+    ? '等待投票落沙中…'
+    : (Math.abs(diff) <= 0 && Math.abs(avg - 50) < 2
+      ? `⚖️ 兩側目前勢均力敵（共 ${totalVotes} 票）`
+      : (leftCount > rightCount || (leftCount === rightCount && avg < 50)
+        ? `⚖️ 左盤較重傾斜（共 ${totalVotes} 票）`
+        : `⚖️ 右盤較重傾斜（共 ${totalVotes} 票）`));
+  ctx.fillText(statusTxt, cx, Math.min(H - 18, baseTopY + 46));
+  ctx.restore();
 }
 
 function drawMythMode(s, t) {
@@ -1596,9 +1835,16 @@ function offlineAction(action, extra = {}) {
     state.qrVisible = !state.qrVisible;
   } else if (action === 'adjust' && state.mode !== 'SLIDE') {
     const key = `opt_${extra.optNum}`;
-    if (!state.stats) state.stats = { totalVotes: 0, counts: {} };
-    state.stats.counts[key] = (state.stats.counts[key] || 0) + (extra.delta || 1);
-    state.stats.totalVotes = (state.stats.totalVotes || 0) + (extra.delta || 1);
+    if (!state.stats) state.stats = { totalVotes: 0, counts: {}, avgSpectrum: 50 };
+    const delta = extra.delta || 1;
+    state.stats.counts[key] = (state.stats.counts[key] || 0) + delta;
+    state.stats.totalVotes = (state.stats.totalVotes || 0) + delta;
+    if (state.mode === 'SPECTRUM') {
+      const k1 = state.options?.[0]?.key || 'opt_1';
+      const k2 = state.options?.[1]?.key || 'opt_2';
+      const lc = state.stats.counts[k1] || 0, rc = state.stats.counts[k2] || 0;
+      state.stats.avgSpectrum = (lc + rc) > 0 ? Math.round(((lc * 15 + rc * 85) / (lc + rc)) * 10) / 10 : 50;
+    }
     syncVisualData(state);
   } else if (action === 'burst' && state.mode !== 'SLIDE') {
     const opts = state.options || [];
@@ -1609,6 +1855,13 @@ function offlineAction(action, extra = {}) {
           state.stats.counts[k] = (state.stats.counts[k] || 0) + 1;
           state.stats.totalVotes++;
         }
+      } else if (state.mode === 'SPECTRUM') {
+        const k1 = opts[0]?.key || 'opt_1', k2 = opts[1]?.key || 'opt_2';
+        const k = i % 3 === 0 ? k2 : k1;
+        state.stats.counts[k] = (state.stats.counts[k] || 0) + 1;
+        state.stats.totalVotes++;
+        const lc = state.stats.counts[k1] || 0, rc = state.stats.counts[k2] || 0;
+        state.stats.avgSpectrum = Math.round(((lc * 15 + rc * 85) / Math.max(1, lc + rc)) * 10) / 10;
       } else if (state.mode === 'QUADRANT') {
         state.stats.recentPoints.push({ x: 20 + Math.random() * 60, y: 20 + Math.random() * 60 });
         state.stats.totalVotes++;
