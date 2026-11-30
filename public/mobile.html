@@ -794,6 +794,9 @@
           html += cards.map((c, i) => `<div class="split-blk"><h3>${esc((c.tag ? c.tag + ' · ' : '') + c.title)}</h3>${c.desc ? `<div style="font-size:14px;color:var(--muted)">${esc(c.desc)}</div>` : ''}</div>`).join('');
         } else if (layout === 'LINKS') {
           html += renderLinksHtml(state.linksSpec?.links || []);
+        } else if (layout === 'HANDOFF') {
+          const desc = state.handoffSpec?.desc || '';
+          html += `<div class="msg info" style="text-align:left">🎬 講師即將接續切換至主簡報繼續說明，您可以隨時使用下方按鈕收藏重點或匯出今日筆記！${desc ? '<br><br>' + esc(desc) : ''}</div>`;
         } else if (state.bullets?.length) {
           if (state.mediaUrl) html += `<img class="media-img" style="margin-bottom:10px" src="${esc(state.mediaUrl)}" alt="配圖">`;
           html += `<ul class="bullet-ul">${state.bullets.map((b, i) => `<li><span class="b-idx">${i + 1}</span><span>${esc(b)}</span></li>`).join('')}</ul>`;

@@ -26,6 +26,7 @@ export const VALID_LAYOUTS = new Set([
   'CHART',
   'CARDS',
   'LINKS',
+  'HANDOFF',
 ]);
 
 export const VALID_THEMES = new Set([
@@ -362,6 +363,34 @@ export function parseLinksSpec(body, order = 1) {
   return { links };
 }
 
+/**
+ * Parse HANDOFF body text into { btnLabel, url, desc }.
+ * Supports either a bare URL or "btnLabel | url | desc".
+ */
+export function parseHandoffSpec(body, mediaUrl = '') {
+  const raw = String(body || '').replace(/\\n/g, '\n').trim();
+  const parts = raw
+    .split(/\n|\|/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  let url = '';
+  const textParts = [];
+  for (const p of parts) {
+    const u = normalizeLinkUrl(p);
+    if (!url && u) {
+      url = u;
+    } else {
+      textParts.push(p);
+    }
+  }
+  if (!url) url = normalizeLinkUrl(mediaUrl);
+  return {
+    btnLabel: textParts[0] || '🚀 開啟 / 切回簡報說明',
+    url,
+    desc: textParts.slice(1).join(' · '),
+  };
+}
+
 export function extractDeckLinks(deck = []) {
   const out = [];
   const seenSlugs = new Set();
@@ -407,6 +436,7 @@ function buildSlideObject({
   chartSpec = null,
   cardsSpec = null,
   linksSpec = null,
+  handoffSpec = null,
   rIdx = 1,
 }) {
   const cleanBody = String(body || '').replace(/\\n/g, '\n');
@@ -447,6 +477,11 @@ function buildSlideObject({
       ? linksSpec || parseLinksSpec(cleanBody, order)
       : null;
 
+  const resolvedHandoff =
+    normMode === 'SLIDE' && normLayout === 'HANDOFF'
+      ? handoffSpec || parseHandoffSpec(cleanBody, mediaUrl)
+      : null;
+
   return {
     id: `s_${order}_${normMode}_${rIdx}`,
     order,
@@ -461,6 +496,7 @@ function buildSlideObject({
     chartSpec: resolvedChart,
     cardsSpec: resolvedCards,
     linksSpec: resolvedLinks,
+    handoffSpec: resolvedHandoff,
     mediaUrl: normalizeMediaUrl(mediaUrl),
     imagePrompt: String(imagePrompt || '').trim(),
     options,

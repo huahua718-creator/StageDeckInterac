@@ -667,6 +667,7 @@
                 <div class="row">
                   <button id="addSlideBtn" class="ghost xs">➕ 新增簡報頁</button>
                   <button id="addLinksBtn" class="ghost xs">🔗 插入實作網址頁</button>
+                  <button id="addHandoffBtn" class="ghost xs">🎬 插入 Canva 接軌頁</button>
                   <button id="addInterBtn" class="sky xs">➕ 插入互動題</button>
                 </div>
               </div>
@@ -754,6 +755,7 @@
             <option value="MEDIA">MEDIA（全幅圖片 / PDF 投影頁）</option>
             <option value="CARDS">CARDS（流程卡片）</option>
             <option value="LINKS">LINKS（實作網址分享 / 筆電 /pc 傳送門）</option>
+            <option value="HANDOFF">HANDOFF（結尾跳轉 Canva / 外部簡報）</option>
             <option value="CHART">CHART（數據圖表）</option>
             <option value="DIAGRAM">DIAGRAM（Mermaid 流程圖）</option>
           </select>
@@ -778,6 +780,23 @@
             <button type="button" id="edAddLinkRowBtn" class="sky xs">➕ 增加連結卡片</button>
           </div>
           <div id="edLinksList" style="display:flex;flex-direction:column;gap:10px"></div>
+        </div>
+        <div id="edHandoffWrap" class="card" style="display:none;background:#0c1426;margin-bottom:12px">
+          <strong style="font-size:13px;display:block;margin-bottom:8px">🎬 結尾外部簡報接軌設定（Canva / Google 簡報 / 任何簡報網址）</strong>
+          <div class="field">
+            <label>Canva / 外部簡報網址</label>
+            <input id="edHandoffUrl" type="url" placeholder="https://www.canva.com/design/.../view 或任何簡報網址">
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>大螢幕按鈕文字</label>
+              <input id="edHandoffBtnLbl" type="text" placeholder="🚀 開啟 Canva 主簡報說明">
+            </div>
+            <div class="field">
+              <label>給台下的結尾提示（選填）</label>
+              <input id="edHandoffDesc" type="text" placeholder="例如：接下來由老師切換至課程詳細介紹">
+            </div>
+          </div>
         </div>
         <div id="edImgCardWrap" class="card" style="background:#0c1426;margin-bottom:12px">
           <div class="row" style="justify-content:space-between;margin-bottom:8px">
@@ -1647,10 +1666,12 @@
       const layout = $('edLayout').value;
       const isSlide = mode === 'SLIDE';
       const isLinks = isSlide && layout === 'LINKS';
+      const isHandoff = isSlide && layout === 'HANDOFF';
       $('edLayoutWrap').style.display = isSlide ? 'block' : 'none';
       $('edSlideFields').style.display = isSlide ? 'block' : 'none';
-      $('edBodyWrap').style.display = isLinks ? 'none' : 'block';
+      $('edBodyWrap').style.display = (isLinks || isHandoff) ? 'none' : 'block';
       $('edLinksWrap').style.display = isLinks ? 'block' : 'none';
+      $('edHandoffWrap').style.display = isHandoff ? 'block' : 'none';
       $('edImgCardWrap').style.display = isLinks ? 'none' : 'block';
       $('edInterFields').style.display = isSlide ? 'none' : 'block';
       const isMyth = mode === 'MYTH';
@@ -1705,13 +1726,17 @@
     function openEditor({ replaceIndex = null, afterIndex = null, presetMode = 'SLIDE', presetLayout = 'BULLETS' }) {
       editCtx = { replaceIndex, afterIndex };
       const item = replaceIndex !== null ? state.deckList[replaceIndex] : null;
-      $('editorTitle').textContent = item ? `✏️ 編輯第 ${item.order} 頁` : (presetMode === 'SLIDE' ? (presetLayout === 'LINKS' ? '🔗 插入實作網址分享頁' : '➕ 新增簡報頁面') : '➕ 插入互動題目');
+      $('editorTitle').textContent = item ? `✏️ 編輯第 ${item.order} 頁` : (presetMode === 'SLIDE' ? (presetLayout === 'LINKS' ? '🔗 插入實作網址分享頁' : (presetLayout === 'HANDOFF' ? '🎬 插入 Canva / 外部簡報接軌頁' : '➕ 新增簡報頁面')) : '➕ 插入互動題目');
 
       $('edMode').value = item ? item.mode : presetMode;
       $('edLayout').value = item ? (item.layout || 'BULLETS') : presetLayout;
-      $('edTitle').value = item ? item.title : (presetLayout === 'LINKS' ? '實作資源與系統網址' : '');
-      $('edSubtitle').value = item ? (item.subtitle || '') : (presetLayout === 'LINKS' ? '請用筆電開啟 /pc 一鍵點開連結，或用手機掃描大螢幕 QR Code' : '');
+      $('edTitle').value = item ? item.title : (presetLayout === 'LINKS' ? '實作資源與系統網址' : (presetLayout === 'HANDOFF' ? '接下來進入主簡報說明' : ''));
+      $('edSubtitle').value = item ? (item.subtitle || '') : (presetLayout === 'LINKS' ? '請用筆電開啟 /pc 一鍵點開連結，或用手機掃描大螢幕 QR Code' : (presetLayout === 'HANDOFF' ? '點擊下方按鈕直接開啟 Canva 簡報，或按 Enter / 簡報筆下一頁跳轉' : ''));
       $('edBody').value = item ? (item.body || '') : '';
+      const hSpec = item?.handoffSpec || {};
+      $('edHandoffUrl').value = hSpec.url || '';
+      $('edHandoffBtnLbl').value = hSpec.btnLabel || (presetLayout === 'HANDOFF' ? '🚀 開啟 Canva 主簡報說明' : '');
+      $('edHandoffDesc').value = hSpec.desc || '';
       edLinksData = item?.linksSpec?.links?.length
         ? item.linksSpec.links.map(l => ({ ...l }))
         : [{ tag: 'STEP 01', title: '', url: '', desc: '', slug: '' }];
@@ -1737,6 +1762,7 @@
 
     $('addSlideBtn').onclick = () => openEditor({ afterIndex: state?.idx ?? 0, presetMode: 'SLIDE', presetLayout: 'BULLETS' });
     $('addLinksBtn').onclick = () => openEditor({ afterIndex: state?.idx ?? 0, presetMode: 'SLIDE', presetLayout: 'LINKS' });
+    $('addHandoffBtn').onclick = () => openEditor({ afterIndex: Math.max(0, (state?.deckList?.length || 1) - 1), presetMode: 'SLIDE', presetLayout: 'HANDOFF' });
     $('addInterBtn').onclick = () => openEditor({ afterIndex: state?.idx ?? 0, presetMode: 'BUBBLE' });
 
     $('edSaveBtn').onclick = async () => {
@@ -1749,6 +1775,12 @@
           .filter(l => (l.url || '').trim() || (l.title || '').trim())
           .map(l => [cleanField(l.tag), cleanField(l.title), String(l.url || '').trim(), cleanField(l.desc), cleanField(l.slug)].join(' | '))
           .join(' :: ');
+      } else if (mode === 'SLIDE' && layout === 'HANDOFF') {
+        const cleanField = (v) => String(v || '').replace(/\|/g, ' ').trim();
+        const hUrl = $('edHandoffUrl').value.trim();
+        const hBtn = cleanField($('edHandoffBtnLbl').value) || '🚀 開啟 / 切回簡報說明';
+        const hDesc = cleanField($('edHandoffDesc').value);
+        bodyVal = [hBtn, hUrl, hDesc].filter(Boolean).join(' | ');
       }
       const slideData = {
         mode,

@@ -371,6 +371,30 @@ async function runTests() {
     const missGoRes = await fetch(`${base}/go/not-exists-slug`);
     assert.equal(missGoRes.status, 404);
 
+    // Test HANDOFF ending slide layout for Canva / external presentations
+    const handoffRes = await fetch(`${base}/api/admin/deck-edit?room=${ctx.defaultRoom}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({
+        roomId: ctx.defaultRoom,
+        op: 'upsert',
+        afterIndex: 0,
+        jumpToNew: true,
+        slideData: {
+          mode: 'SLIDE',
+          layout: 'HANDOFF',
+          title: '接下來進入 Canva 簡報',
+          body: '🚀 開啟 Canva 主簡報 | https://www.canva.com/design/demo123/view | 課程詳細介紹',
+        },
+      }),
+    });
+    assert.equal(handoffRes.status, 200);
+    const handoffState = await (await fetch(`${base}/api/state?room=${ctx.defaultRoom}`)).json();
+    assert.equal(handoffState.layout, 'HANDOFF');
+    assert.equal(handoffState.handoffSpec.url, 'https://www.canva.com/design/demo123/view');
+    assert.equal(handoffState.handoffSpec.btnLabel, '🚀 開啟 Canva 主簡報');
+    assert.equal(handoffState.handoffSpec.desc, '課程詳細介紹');
+
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
       const aRes = await fetch(`${base}${asset}`);
