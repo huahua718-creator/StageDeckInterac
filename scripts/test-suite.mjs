@@ -65,11 +65,21 @@ async function runTests() {
   const presets = listPresets();
   assert.ok(presets.some((p) => p.id === 'parent-orientation'));
   assert.ok(presets.some((p) => p.id === 'lecture'));
+  assert.ok(presets.some((p) => p.id === 'sea'));
   const lecPkg = await loadPreset('lecture');
   assert.equal(lecPkg.deck.length, 28);
   const parentPkg = await loadPreset('parent-orientation');
   assert.equal(parentPkg.config.bg_theme, 'CLEAN_LIGHT');
   assert.equal(parentPkg.deck.length, 5);
+  const seaPkg = await loadPreset('sea');
+  assert.equal(seaPkg.config.bg_theme, 'WARM_PAPER');
+  assert.equal(seaPkg.config.primary_color, '#1b4d3e');
+  assert.equal(seaPkg.deck.length, 12);
+  assert.equal(seaPkg.deck[0].layout, 'MEDIA');
+  assert.equal(seaPkg.deck[0].mediaUrl, '/assets/sea-cover-1.webp');
+  assert.equal(seaPkg.deck[5].mode, 'MYTH');
+  assert.equal(seaPkg.deck[10].mode, 'QUADRANT');
+  assert.equal(seaPkg.deck[11].mode, 'TREE');
 
   const jsonPkg = loadDeckFromCsvTexts({
     deckCsv: JSON.stringify({
@@ -340,6 +350,17 @@ async function runTests() {
     assert.equal(apiGoRes.headers.get('location'), 'https://script.google.com/home/projects/demo-long-id/edit');
     const missGoRes = await fetch(`${base}/go/not-exists-slug`);
     assert.equal(missGoRes.status, 404);
+
+    // Verify sea preset static PDF assets & room state over HTTP
+    for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
+      const aRes = await fetch(`${base}${asset}`);
+      assert.equal(aRes.status, 200, `${asset} should return HTTP 200`);
+    }
+    const seaStateRes = await fetch(`${base}/api/state?room=sea`);
+    assert.equal(seaStateRes.status, 200);
+    const seaStateJson = await seaStateRes.json();
+    assert.equal(seaStateJson.total, 12);
+    assert.equal(seaStateJson.config.bg_theme, 'WARM_PAPER');
 
     // Concurrency burst test: 1,200 simultaneous-style votes across batches on parent-orientation room
     const poGotoRes = await fetch(`${base}/api/admin/control?room=parent-orientation`, {

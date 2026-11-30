@@ -32,6 +32,7 @@ export const VALID_THEMES = new Set([
   'DARK_NEBULA',
   'CLEAN_LIGHT',
   'TECH_GRID',
+  'WARM_PAPER',
 ]);
 
 export const DEFAULT_CONFIG = {
@@ -913,6 +914,7 @@ const PRESET_LABELS = {
   default: '中學招生說明會 — 全功能展示範本（6大互動 × 9種簡報版型，共15頁）',
   lecture: '用 AI 改善工作流 — 教師研習完整講座版（28頁：自介＋架構＋成績系統＋四大類工具）',
   'parent-orientation': '115 學年度新生入學說明會（淺色主題範例）',
+  sea: '116 竹林中學國一卓越探索營（PDF 暖黃手帳風格＋10 項親子互動，共 12 頁）',
 };
 
 function csvEscape(val) {

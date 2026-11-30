@@ -29,6 +29,17 @@ body.theme-CLEAN_LIGHT{
   --muted:#475569;
   --shadow:0 18px 48px rgba(15,23,42,.1);
 }
+body.theme-WARM_PAPER{
+  --bg:#fdf9ea;
+  --bg-grad:radial-gradient(ellipse at 50% 8%,#fffdf4 0%,#f5efcc 62%,#ebe2b3 100%);
+  --surface:rgba(255,253,246,.92);
+  --surface-strong:rgba(255,253,247,.98);
+  --border:rgba(27,77,62,.18);
+  --text:#173227;
+  --muted:#4c665a;
+  --gold:#d97706;
+  --shadow:0 18px 46px rgba(61,56,28,.11);
+}
 body.theme-TECH_GRID{
   --bg:#030712;
   --bg-grad:radial-gradient(circle at 50% 30%,#0b192e 0%,#030712 75%);
@@ -975,7 +986,8 @@ function renderChartSVG(spec, cfg) {
 }
 
 function isLightTheme() {
-  return state?.config?.bg_theme === 'CLEAN_LIGHT';
+  const t = state?.config?.bg_theme;
+  return t === 'CLEAN_LIGHT' || t === 'WARM_PAPER';
 }
 
 // ---------- 60FPS Canvas Renderers ----------
@@ -998,7 +1010,9 @@ function drawBackdrop(t) {
 
   for (const s of stars) {
     const a = s.a * (0.6 + 0.4 * Math.sin(t * s.sp + s.x * 10));
-    ctx.fillStyle = light ? `rgba(99,102,241,${a * 0.28})` : `rgba(186,230,253,${a})`;
+    ctx.fillStyle = theme === 'WARM_PAPER'
+      ? `rgba(27,77,62,${a * 0.18})`
+      : (light ? `rgba(99,102,241,${a * 0.28})` : `rgba(186,230,253,${a})`);
     ctx.beginPath();
     ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
     ctx.fill();
