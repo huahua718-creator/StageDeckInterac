@@ -178,6 +178,10 @@ async function runTests() {
     for (const p of ['/', '/m', '/pc', '/admin', '/remote', '/assets/workflow-diagram.svg', '/assets/agent-demo-diagram.svg', '/api/presets', '/api/sample-deck.csv', '/api/sample-config.csv']) {
       const r = await fetch(`${base}${p}`);
       assert.equal(r.status, 200, `GET ${p} should return 200`);
+      if (p === '/m') {
+        const html = await r.text();
+        assert.ok(html.includes('shareQrModal') && html.includes('openQrBtn'), '/m should include parent QR sharing modal');
+      }
     }
     const qrRes = await fetch(`${base}/api/qr.svg?url=${encodeURIComponent(base + '/m')}`);
     assert.equal(qrRes.status, 200);

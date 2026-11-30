@@ -578,6 +578,7 @@
       <div class="top-r">
         <button id="openLinksBtn" class="pill" style="border:0;cursor:pointer;display:none">🧰 實作網址 <span
             id="lkCount">0</span></button>
+        <button id="openQrBtn" class="pill" style="border:0;cursor:pointer">📲 分享QR</button>
         <button id="openNotesBtn" class="pill" style="border:0;cursor:pointer">⭐ <span id="bmCount">0</span></button>
         <span class="pill"><span id="connDot" class="dot"></span><span id="qBadge">連線中</span></span>
       </div>
@@ -611,6 +612,26 @@
           style="background:var(--primary);color:#fff;border-color:var(--primary)">📥 匯出 .txt</button>
       </div>
       <div id="bmTip" class="msg info" style="display:none"></div>
+    </div>
+  </div>
+
+  <div id="shareQrModal" class="modal">
+    <div class="sheet" style="text-align:center">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h2 style="margin:0;font-size:18px">📲 邀請鄰座家長掃碼加入</h2>
+        <button onclick="$('shareQrModal').classList.remove('show')"
+          style="border:1px solid var(--border);background:transparent;color:var(--text);padding:6px 12px;border-radius:8px;cursor:pointer">關閉</button>
+      </div>
+      <p class="sub" style="margin-bottom:12px">讓旁邊的家長直接用手機相機掃描下方 QR Code，即可進入同一場互動頁面：</p>
+      <div style="display:inline-block;background:#fff;padding:12px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.22)">
+        <img id="shareQrImg" alt="加入互動 QR Code" style="width:220px;height:220px;display:block">
+      </div>
+      <div id="shareQrUrl" style="margin-top:10px;font-size:12px;color:var(--muted);word-break:break-all"></div>
+      <div class="bm-bar" style="margin-top:14px">
+        <button id="copyShareUrlBtn" class="bm-btn"
+          style="background:var(--primary);color:#fff;border-color:var(--primary)">📋 複製加入連結</button>
+      </div>
+      <div id="shareQrTip" class="msg info" style="display:none"></div>
     </div>
   </div>
 
@@ -983,6 +1004,23 @@
       $('linksModal').classList.add('show');
     }
     $('openLinksBtn').onclick = openLinksModal;
+
+    $('openQrBtn').onclick = () => {
+      const shareUrl = `${location.origin}/m?room=${encodeURIComponent(roomId)}`;
+      $('shareQrImg').src = `/api/qr.svg?url=${encodeURIComponent(shareUrl)}`;
+      $('shareQrUrl').textContent = shareUrl;
+      $('shareQrTip').style.display = 'none';
+      $('shareQrModal').classList.add('show');
+    };
+    $('copyShareUrlBtn').onclick = async () => {
+      const shareUrl = `${location.origin}/m?room=${encodeURIComponent(roomId)}`;
+      await navigator.clipboard?.writeText(shareUrl);
+      $('shareQrTip').textContent = '✓ 已複製連結！可直接傳給現場或群組家長';
+      $('shareQrTip').style.display = 'block';
+    };
+    document.querySelectorAll('.modal').forEach(m => {
+      m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); });
+    });
 
     function applyState(next) {
       if (!state || next.v !== state.v || next.slideId !== state.slideId || next.phase !== state.phase || JSON.stringify(next.linksSpec || null) !== JSON.stringify(state.linksSpec || null) || JSON.stringify(next.allLinks || []) !== JSON.stringify(state.allLinks || [])) {
