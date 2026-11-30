@@ -1,744 +1,1423 @@
 <!doctype html>
 <html lang="zh-Hant">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>互動簡報大螢幕 — StageDeckInteract</title>
-<style>
-:root{
-  --primary:#6366f1;
-  --primary-soft:rgba(99,102,241,.18);
-  --primary-border:rgba(99,102,241,.45);
-  --bg:#060b18;
-  --bg-grad:radial-gradient(ellipse at 50% 18%,#141e46 0%,#060b18 72%);
-  --surface:rgba(15,23,42,.78);
-  --surface-strong:rgba(15,23,42,.92);
-  --border:rgba(148,163,184,.24);
-  --text:#f8fafc;
-  --muted:#94a3b8;
-  --gold:#fbbf24;
-  --shadow:0 20px 60px rgba(0,0,0,.55);
-}
-body.theme-CLEAN_LIGHT{
-  --bg:#f4f7fb;
-  --bg-grad:radial-gradient(ellipse at 50% 10%,#ffffff 0%,#e8eef8 100%);
-  --surface:rgba(255,255,255,.88);
-  --surface-strong:rgba(255,255,255,.97);
-  --border:rgba(15,23,42,.12);
-  --text:#0f172a;
-  --muted:#475569;
-  --shadow:0 18px 48px rgba(15,23,42,.1);
-}
-body.theme-WARM_PAPER{
-  --bg:#fdf9ea;
-  --bg-grad:radial-gradient(ellipse at 50% 8%,#fffdf4 0%,#f5efcc 62%,#ebe2b3 100%);
-  --surface:rgba(255,253,246,.92);
-  --surface-strong:rgba(255,253,247,.98);
-  --border:rgba(27,77,62,.18);
-  --text:#173227;
-  --muted:#4c665a;
-  --gold:#d97706;
-  --shadow:0 18px 46px rgba(61,56,28,.11);
-}
-body.theme-TECH_GRID{
-  --bg:#030712;
-  --bg-grad:radial-gradient(circle at 50% 30%,#0b192e 0%,#030712 75%);
-  --surface:rgba(9,14,28,.82);
-  --surface-strong:rgba(9,14,28,.95);
-  --border:rgba(56,189,248,.24);
-  --text:#f8fafc;
-  --muted:#94a3b8;
-}
-*{box-sizing:border-box}
-html,body{
-  margin:0;width:100%;height:100%;overflow:hidden;
-  background:var(--bg-grad);color:var(--text);
-  font-family:"Noto Sans TC","Microsoft JhengHei",-apple-system,BlinkMacSystemFont,sans-serif;
-  transition:background .35s,color .35s;
-}
-canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>互動簡報大螢幕 — StageDeckInteract</title>
+  <style>
+    :root {
+      --primary: #6366f1;
+      --primary-soft: rgba(99, 102, 241, .18);
+      --primary-border: rgba(99, 102, 241, .45);
+      --bg: #060b18;
+      --bg-grad: radial-gradient(ellipse at 50% 18%, #141e46 0%, #060b18 72%);
+      --surface: rgba(15, 23, 42, .78);
+      --surface-strong: rgba(15, 23, 42, .92);
+      --border: rgba(148, 163, 184, .24);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #fbbf24;
+      --shadow: 0 20px 60px rgba(0, 0, 0, .55);
+    }
 
-/* Top HUD */
-.hud-top{
-  position:fixed;top:22px;left:36px;right:36px;
-  display:flex;justify-content:space-between;align-items:flex-start;
-  gap:20px;z-index:12;pointer-events:none;
-}
-.brand-area{display:flex;flex-direction:column;gap:8px;max-width:74%}
-.brand-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.brand-logo{height:34px;max-width:140px;object-fit:contain;border-radius:6px;display:none}
-.event-chip{
-  font-size:14px;font-weight:700;color:var(--muted);
-  display:flex;align-items:center;gap:8px;
-}
-.pill{
-  padding:6px 14px;border-radius:999px;font-size:14px;font-weight:700;
-  background:var(--primary-soft);border:1px solid var(--primary-border);
-  color:var(--text);backdrop-filter:blur(8px);
-}
-.pill.neutral{background:var(--surface);border-color:var(--border);color:var(--muted)}
-.pill.warn{background:rgba(245,158,11,.18);border-color:rgba(245,158,11,.5);color:#f59e0b}
-.pill.offline{background:rgba(239,68,68,.18);border-color:rgba(239,68,68,.5);color:#f87171}
+    body.theme-CLEAN_LIGHT {
+      --bg: #f4f7fb;
+      --bg-grad: radial-gradient(ellipse at 50% 10%, #ffffff 0%, #e8eef8 100%);
+      --surface: rgba(255, 255, 255, .88);
+      --surface-strong: rgba(255, 255, 255, .97);
+      --border: rgba(15, 23, 42, .12);
+      --text: #0f172a;
+      --muted: #475569;
+      --shadow: 0 18px 48px rgba(15, 23, 42, .1);
+    }
 
-.interactive-header{margin-top:4px}
-.interactive-header h1{
-  margin:0;font-size:clamp(26px,3vw,46px);font-weight:900;line-height:1.22;
-  letter-spacing:-.01em;
-}
-.interactive-header p{
-  margin:8px 0 0;font-size:clamp(15px,1.45vw,22px);color:var(--muted);line-height:1.4;
-}
+    body.theme-WARM_PAPER {
+      --bg: #fdf9ea;
+      --bg-grad: radial-gradient(ellipse at 50% 8%, #fffdf4 0%, #f5efcc 62%, #ebe2b3 100%);
+      --surface: rgba(255, 253, 246, .92);
+      --surface-strong: rgba(255, 253, 247, .98);
+      --border: rgba(27, 77, 62, .18);
+      --text: #173227;
+      --muted: #4c665a;
+      --gold: #d97706;
+      --shadow: 0 18px 46px rgba(61, 56, 28, .11);
+    }
 
-/* Floating QR */
-.qr-float{
-  pointer-events:auto;
-  background:var(--surface-strong);backdrop-filter:blur(12px);
-  border:1px solid var(--border);border-radius:18px;padding:12px;
-  text-align:center;box-shadow:var(--shadow);
-  transition:opacity .25s,transform .25s;
-}
-.qr-float.hidden{opacity:0;transform:translateY(-14px);pointer-events:none}
-.qr-float img{width:116px;height:116px;border-radius:10px;display:block;background:#fff;padding:5px;margin:0 auto}
-.qr-float span{display:block;font-size:12px;color:var(--muted);margin-top:6px;font-weight:700;max-width:136px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    body.theme-TECH_GRID {
+      --bg: #030712;
+      --bg-grad: radial-gradient(circle at 50% 30%, #0b192e 0%, #030712 75%);
+      --surface: rgba(9, 14, 28, .82);
+      --surface-strong: rgba(9, 14, 28, .95);
+      --border: rgba(56, 189, 248, .24);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
 
-/* SLIDE Stage Layer */
-.slide-stage{
-  position:fixed;inset:0;z-index:8;
-  display:flex;align-items:center;justify-content:center;
-  padding:94px 6vw 68px;
-  transition:opacity .28s ease;
-}
-.slide-stage.hidden{opacity:0;pointer-events:none}
-.slide-inner{width:100%;max-width:1320px;margin:0 auto}
+    * {
+      box-sizing: border-box
+    }
 
-/* Layout: COVER */
-.layout-cover{
-  display:grid;grid-template-columns:1.35fr .85fr;gap:48px;align-items:center;
-}
-@media(max-width:960px){.layout-cover{grid-template-columns:1fr;text-align:center}}
-.cover-accent{width:84px;height:6px;border-radius:99px;background:var(--primary);margin-bottom:22px}
-.cover-title{
-  font-size:clamp(38px,4.8vw,72px);font-weight:900;line-height:1.15;margin:0 0 18px;
-  letter-spacing:-.02em;
-}
-.cover-sub{
-  font-size:clamp(20px,2.1vw,32px);color:var(--muted);font-weight:600;line-height:1.45;margin:0 0 24px;
-}
-.cover-body{
-  display:inline-block;padding:14px 22px;border-radius:16px;
-  background:var(--primary-soft);border:1px solid var(--primary-border);
-  font-size:clamp(16px,1.35vw,21px);font-weight:700;line-height:1.5;
-}
-.cover-qr-card{
-  background:var(--surface-strong);border:1.5px solid var(--primary-border);
-  border-radius:28px;padding:28px;text-align:center;box-shadow:var(--shadow);
-  justify-self:center;width:min(360px,100%);
-}
-.cover-qr-box{background:#fff;padding:14px;border-radius:20px;display:inline-block;box-shadow:0 10px 30px rgba(0,0,0,.18)}
-.cover-qr-box img{width:min(240px,28vh);height:min(240px,28vh);display:block}
-.cover-qr-label{margin-top:16px;font-size:18px;font-weight:800}
-.cover-qr-url{
-  margin-top:8px;font-size:14px;font-weight:700;color:var(--primary);
-  background:var(--primary-soft);padding:6px 14px;border-radius:999px;display:inline-block;word-break:break-all;
-}
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-grad);
+      color: var(--text);
+      font-family: "Noto Sans TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      transition: background .35s, color .35s;
+    }
 
-/* Layout: QUOTE */
-.layout-quote{max-width:1050px;margin:0 auto;text-align:center;position:relative}
-.quote-mark{
-  font-size:120px;line-height:.6;font-family:Georgia,serif;color:var(--primary);
-  opacity:.55;margin-bottom:16px;user-select:none;
-}
-.quote-main{
-  font-size:clamp(28px,3.4vw,52px);font-weight:900;line-height:1.38;margin:0 0 22px;
-}
-.quote-trans{
-  font-size:clamp(20px,2.1vw,32px);color:var(--primary);font-weight:700;line-height:1.48;margin:0 0 28px;
-}
-.quote-attr{font-size:clamp(16px,1.4vw,22px);color:var(--muted);font-weight:700;letter-spacing:.5px}
+    canvas#cv {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1
+    }
 
-/* Layout: BULLETS */
-.layout-bullets{max-width:1160px;margin:0 auto}
-.bullets-with-media{display:grid;grid-template-columns:1.2fr .95fr;gap:34px;align-items:center}
-@media(max-width:960px){.bullets-with-media{grid-template-columns:1fr}}
-.illus-card{
-  background:var(--surface);border:1.5px solid var(--primary-border);
-  border-radius:24px;padding:12px;box-shadow:var(--shadow);
-  display:flex;align-items:center;justify-content:center;overflow:hidden;
-}
-.illus-card img{width:100%;max-height:54vh;object-fit:contain;border-radius:16px;display:block}
-.cover-illus{margin-top:18px;max-height:24vh;max-width:100%;border-radius:16px;border:1px solid var(--border);box-shadow:var(--shadow);object-fit:cover}
-.quote-with-media{display:grid;grid-template-columns:1.35fr .75fr;gap:36px;align-items:center;max-width:1160px;margin:0 auto;text-align:left}
-@media(max-width:960px){.quote-with-media{grid-template-columns:1fr;text-align:center}}
-.slide-h{font-size:clamp(30px,3.4vw,52px);font-weight:900;line-height:1.22;margin:0 0 10px}
-.slide-sub{font-size:clamp(16px,1.5vw,24px);color:var(--muted);margin:0 0 28px}
-.bullet-list{display:flex;flex-direction:column;gap:16px}
-.bullet-item{
-  display:flex;align-items:center;gap:18px;
-  padding:20px 26px;border-radius:20px;
-  background:var(--surface);border:1px solid var(--border);
-  box-shadow:0 8px 24px rgba(0,0,0,.12);
-  font-size:clamp(20px,1.9vw,30px);font-weight:700;line-height:1.4;
-  transition:opacity .35s ease,transform .35s cubic-bezier(.2,.8,.2,1),border-color .3s;
-}
-.bullet-item.hidden-step{opacity:0;transform:translateY(18px);pointer-events:none}
-.bullet-item.current-step{border-color:var(--primary-border);box-shadow:0 12px 32px var(--primary-soft)}
-.bullet-num{
-  width:42px;height:42px;border-radius:12px;flex-shrink:0;
-  background:var(--primary);color:#fff;font-weight:900;font-size:20px;
-  display:flex;align-items:center;justify-content:center;
-}
-.step-hint{margin-top:16px;font-size:14px;color:var(--muted);font-weight:700}
+    /* Top HUD */
+    .hud-top {
+      position: fixed;
+      top: 22px;
+      left: 36px;
+      right: 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      z-index: 12;
+      pointer-events: none;
+    }
 
-/* Layout: SPLIT */
-.layout-split-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:12px}
-@media(max-width:860px){.layout-split-grid{grid-template-columns:1fr}}
-.split-card{
-  background:var(--surface);border:1.5px solid var(--border);
-  border-radius:24px;padding:30px 32px;box-shadow:var(--shadow);
-}
-.split-card.right{border-color:var(--primary-border);background:linear-gradient(160deg,var(--surface),var(--primary-soft))}
-.split-head{font-size:clamp(22px,2.1vw,32px);font-weight:900;margin:0 0 18px;display:flex;align-items:center;gap:10px}
-.split-badge{width:12px;height:28px;border-radius:6px;background:var(--muted);display:inline-block}
-.split-card.right .split-badge{background:var(--primary)}
-.split-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
-.split-ul li{
-  font-size:clamp(17px,1.55vw,24px);line-height:1.5;font-weight:600;
-  padding-left:22px;position:relative;
-}
-.split-ul li::before{
-  content:"";position:absolute;left:0;top:.52em;width:9px;height:9px;border-radius:50%;
-  background:var(--primary);
-}
+    .brand-area {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 74%
+    }
 
-/* Layout: MEDIA */
-.layout-media{display:flex;flex-direction:column;height:calc(100vh - 170px);justify-content:center}
-.media-qr-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.45fr .85fr;gap:28px;align-items:stretch}
-@media(max-width:960px){.media-qr-grid{grid-template-columns:1fr}}
-.media-qr-card{
-  background:var(--surface-strong);border:2px solid var(--primary-border);
-  border-radius:26px;padding:24px;text-align:center;box-shadow:var(--shadow);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-}
-.media-qr-box{background:#fff;padding:16px;border-radius:22px;display:inline-block;box-shadow:0 12px 34px rgba(0,0,0,.16)}
-.media-qr-box img{width:min(320px,38vh);height:min(320px,38vh);display:block}
-.media-frame{
-  flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
-  background:var(--surface);border:1px solid var(--border);border-radius:24px;
-  padding:16px;box-shadow:var(--shadow);overflow:hidden;
-}
-.media-frame img{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px}
-.media-caption{margin-top:12px;text-align:center;font-size:16px;color:var(--muted);font-weight:600}
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap
+    }
 
-/* Layout: DIAGRAM / CHART / CARDS */
-.diagram-frame,.chart-frame{
-  flex:1;min-height:360px;max-height:calc(100vh - 250px);
-  display:flex;align-items:center;justify-content:center;
-  background:var(--surface);border:1.5px solid var(--border);border-radius:24px;
-  padding:24px;box-shadow:var(--shadow);overflow:hidden;width:100%;
-}
-.diagram-frame svg{max-width:100%;max-height:calc(100vh - 300px);width:auto;height:auto}
-.chart-frame svg{width:100%;height:100%;max-height:calc(100vh - 300px)}
-.cards-grid{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
-  gap:22px;margin-top:16px;align-items:stretch;
-}
-.info-card{
-  position:relative;background:var(--surface);border:1.5px solid var(--border);
-  border-radius:22px;padding:26px 24px;box-shadow:var(--shadow);
-  display:flex;flex-direction:column;gap:10px;border-top:5px solid var(--primary);
-}
-.info-tag{
-  display:inline-block;align-self:flex-start;padding:4px 12px;border-radius:999px;
-  background:var(--primary-soft);color:var(--primary);font-size:13px;font-weight:800;
-}
-.info-title{font-size:clamp(20px,1.9vw,28px);font-weight:900;line-height:1.3;margin:0}
-.info-desc{font-size:clamp(15px,1.35vw,20px);color:var(--muted);line-height:1.55;margin:0}
-.flow-arrow{
-  position:absolute;right:-18px;top:50%;transform:translateY(-50%);
-  width:28px;height:28px;border-radius:50%;background:var(--primary);color:#fff;
-  display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;z-index:2;
-}
-.links-banner{
-  display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border-radius:14px;
-  background:var(--primary-soft);border:1.5px solid var(--primary-border);
-  font-size:clamp(15px,1.4vw,20px);font-weight:700;margin-bottom:14px;
-}
-.link-qr-wrap{
-  margin-top:auto;padding-top:12px;border-top:1px dashed var(--border);
-  display:flex;align-items:center;gap:14px;
-}
-.link-qr-box{
-  background:#fff;padding:7px;border-radius:12px;flex-shrink:0;
-  box-shadow:0 4px 14px rgba(0,0,0,.16);
-}
-.link-qr-box img{
-  width:clamp(88px,9vw,118px);height:clamp(88px,9vw,118px);display:block;
-}
-@media(max-width:860px){.flow-arrow{display:none}}
+    .brand-logo {
+      height: 34px;
+      max-width: 140px;
+      object-fit: contain;
+      border-radius: 6px;
+      display: none
+    }
 
-/* Spotlight Danmaku */
-.spotlight{
-  position:fixed;left:50%;top:55%;transform:translate(-50%,-50%) scale(.92);
-  width:min(840px,86vw);background:var(--surface-strong);
-  border:2.5px solid var(--gold);border-radius:28px;padding:36px 42px;
-  box-shadow:0 24px 80px rgba(0,0,0,.65),0 0 50px rgba(251,191,36,.25);
-  z-index:25;opacity:0;pointer-events:none;transition:all .28s cubic-bezier(.2,.9,.3,1.1);
-}
-.spotlight.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
-.spotlight-tag{display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(251,191,36,.18);color:var(--gold);font-weight:800;font-size:16px;margin-bottom:14px}
-.spotlight-text{font-size:clamp(28px,3.2vw,46px);font-weight:800;line-height:1.4;margin:0}
+    .event-chip {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
 
-/* Overview Grid (O) */
-.modal-backdrop{
-  position:fixed;inset:0;background:rgba(2,6,23,.82);backdrop-filter:blur(10px);
-  z-index:40;display:none;align-items:center;justify-content:center;padding:32px;
-}
-.modal-backdrop.show{display:flex}
-.overview-panel{
-  width:min(1200px,94vw);max-height:86vh;overflow-y:auto;
-  background:var(--surface-strong);border:1px solid var(--border);
-  border-radius:24px;padding:26px;box-shadow:var(--shadow);
-}
-.overview-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.overview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
-.ov-card{
-  padding:14px 16px;border-radius:16px;border:1.5px solid var(--border);
-  background:var(--surface);cursor:pointer;text-align:left;color:var(--text);
-  transition:transform .12s,border-color .15s;
-}
-.ov-card:hover{transform:translateY(-2px);border-color:var(--primary)}
-.ov-card.active{border-color:var(--primary);background:var(--primary-soft)}
-.ov-meta{font-size:12px;font-weight:800;color:var(--primary);margin-bottom:6px;display:flex;justify-content:space-between}
-.ov-title{font-size:15px;font-weight:800;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .pill {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      color: var(--text);
+      backdrop-filter: blur(8px);
+    }
 
-/* Bottom Progress & Presenter Controls */
-.progress-track{position:fixed;left:0;right:0;bottom:0;height:5px;background:rgba(148,163,184,.18);z-index:30}
-.progress-fill{height:100%;width:0%;background:var(--primary);transition:width .3s ease}
-.bottom-bar{
-  position:fixed;left:24px;right:24px;bottom:14px;z-index:20;
-  display:flex;justify-content:space-between;align-items:center;gap:12px;
-  pointer-events:none;
-}
-.ctrl-cluster{
-  pointer-events:auto;display:flex;align-items:center;gap:6px;
-  background:var(--surface-strong);border:1px solid var(--border);
-  padding:5px 8px;border-radius:999px;opacity:.45;transition:opacity .2s;
-  backdrop-filter:blur(8px);
-}
-.ctrl-cluster:hover{opacity:1}
-.ctrl-btn{
-  border:0;background:transparent;color:var(--text);font-size:13px;font-weight:700;
-  padding:6px 10px;border-radius:999px;cursor:pointer;
-}
-.ctrl-btn:hover{background:var(--primary-soft);color:var(--primary)}
-.hotkey-hint{font-size:12px;color:var(--muted);opacity:.6;font-weight:600}
-.toast{
-  position:fixed;top:24px;left:50%;transform:translateX(-50%) translateY(-16px);
-  background:var(--surface-strong);border:1px solid var(--primary-border);
-  padding:10px 20px;border-radius:999px;font-size:14px;font-weight:700;
-  z-index:50;opacity:0;pointer-events:none;transition:all .25s;box-shadow:var(--shadow);
-}
-.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-</style>
+    .pill.neutral {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--muted)
+    }
+
+    .pill.warn {
+      background: rgba(245, 158, 11, .18);
+      border-color: rgba(245, 158, 11, .5);
+      color: #f59e0b
+    }
+
+    .pill.offline {
+      background: rgba(239, 68, 68, .18);
+      border-color: rgba(239, 68, 68, .5);
+      color: #f87171
+    }
+
+    .interactive-header {
+      margin-top: 4px
+    }
+
+    .interactive-header h1 {
+      margin: 0;
+      font-size: clamp(26px, 3vw, 46px);
+      font-weight: 900;
+      line-height: 1.22;
+      letter-spacing: -.01em;
+    }
+
+    .interactive-header p {
+      margin: 8px 0 0;
+      font-size: clamp(15px, 1.45vw, 22px);
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* Floating QR */
+    .qr-float {
+      pointer-events: auto;
+      background: var(--surface-strong);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      transition: opacity .25s, transform .25s;
+    }
+
+    .qr-float.hidden {
+      opacity: 0;
+      transform: translateY(-14px);
+      pointer-events: none
+    }
+
+    .qr-float img {
+      width: 116px;
+      height: 116px;
+      border-radius: 10px;
+      display: block;
+      background: #fff;
+      padding: 5px;
+      margin: 0 auto
+    }
+
+    .qr-float span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+      font-weight: 700;
+      max-width: 136px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    /* SLIDE Stage Layer */
+    .slide-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 94px 6vw 68px;
+      transition: opacity .28s ease;
+    }
+
+    .slide-stage.hidden {
+      opacity: 0;
+      pointer-events: none
+    }
+
+    .slide-inner {
+      width: 100%;
+      max-width: 1320px;
+      margin: 0 auto
+    }
+
+    /* Layout: COVER */
+    .layout-cover {
+      display: grid;
+      grid-template-columns: 1.35fr .85fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    @media(max-width:960px) {
+      .layout-cover {
+        grid-template-columns: 1fr;
+        text-align: center
+      }
+    }
+
+    .cover-accent {
+      width: 84px;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--primary);
+      margin-bottom: 22px
+    }
+
+    .cover-title {
+      font-size: clamp(38px, 4.8vw, 72px);
+      font-weight: 900;
+      line-height: 1.15;
+      margin: 0 0 18px;
+      letter-spacing: -.02em;
+    }
+
+    .cover-sub {
+      font-size: clamp(20px, 2.1vw, 32px);
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.45;
+      margin: 0 0 24px;
+    }
+
+    .cover-body {
+      display: inline-block;
+      padding: 14px 22px;
+      border-radius: 16px;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      font-size: clamp(16px, 1.35vw, 21px);
+      font-weight: 700;
+      line-height: 1.5;
+    }
+
+    .cover-qr-card {
+      background: var(--surface-strong);
+      border: 1.5px solid var(--primary-border);
+      border-radius: 28px;
+      padding: 28px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      justify-self: center;
+      width: min(360px, 100%);
+    }
+
+    .cover-qr-box {
+      background: #fff;
+      padding: 14px;
+      border-radius: 20px;
+      display: inline-block;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .18)
+    }
+
+    .cover-qr-box img {
+      width: min(240px, 28vh);
+      height: min(240px, 28vh);
+      display: block
+    }
+
+    .cover-qr-label {
+      margin-top: 16px;
+      font-size: 18px;
+      font-weight: 800
+    }
+
+    .cover-qr-url {
+      margin-top: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 6px 14px;
+      border-radius: 999px;
+      display: inline-block;
+      word-break: break-all;
+    }
+
+    /* Layout: QUOTE */
+    .layout-quote {
+      max-width: 1050px;
+      margin: 0 auto;
+      text-align: center;
+      position: relative
+    }
+
+    .quote-mark {
+      font-size: 120px;
+      line-height: .6;
+      font-family: Georgia, serif;
+      color: var(--primary);
+      opacity: .55;
+      margin-bottom: 16px;
+      user-select: none;
+    }
+
+    .quote-main {
+      font-size: clamp(28px, 3.4vw, 52px);
+      font-weight: 900;
+      line-height: 1.38;
+      margin: 0 0 22px;
+    }
+
+    .quote-trans {
+      font-size: clamp(20px, 2.1vw, 32px);
+      color: var(--primary);
+      font-weight: 700;
+      line-height: 1.48;
+      margin: 0 0 28px;
+    }
+
+    .quote-attr {
+      font-size: clamp(16px, 1.4vw, 22px);
+      color: var(--muted);
+      font-weight: 700;
+      letter-spacing: .5px
+    }
+
+    /* Layout: BULLETS */
+    .layout-bullets {
+      max-width: 1160px;
+      margin: 0 auto
+    }
+
+    .bullets-with-media {
+      display: grid;
+      grid-template-columns: 1.2fr .95fr;
+      gap: 34px;
+      align-items: center
+    }
+
+    @media(max-width:960px) {
+      .bullets-with-media {
+        grid-template-columns: 1fr
+      }
+    }
+
+    .illus-card {
+      background: var(--surface);
+      border: 1.5px solid var(--primary-border);
+      border-radius: 24px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .illus-card img {
+      width: 100%;
+      max-height: 54vh;
+      object-fit: contain;
+      border-radius: 16px;
+      display: block
+    }
+
+    .cover-illus {
+      margin-top: 18px;
+      max-height: 24vh;
+      max-width: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      object-fit: cover
+    }
+
+    .quote-with-media {
+      display: grid;
+      grid-template-columns: 1.35fr .75fr;
+      gap: 36px;
+      align-items: center;
+      max-width: 1160px;
+      margin: 0 auto;
+      text-align: left
+    }
+
+    @media(max-width:960px) {
+      .quote-with-media {
+        grid-template-columns: 1fr;
+        text-align: center
+      }
+    }
+
+    .slide-h {
+      font-size: clamp(30px, 3.4vw, 52px);
+      font-weight: 900;
+      line-height: 1.22;
+      margin: 0 0 10px
+    }
+
+    .slide-sub {
+      font-size: clamp(16px, 1.5vw, 24px);
+      color: var(--muted);
+      margin: 0 0 28px
+    }
+
+    .bullet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px
+    }
+
+    .bullet-item {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 20px 26px;
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+      font-size: clamp(20px, 1.9vw, 30px);
+      font-weight: 700;
+      line-height: 1.4;
+      transition: opacity .35s ease, transform .35s cubic-bezier(.2, .8, .2, 1), border-color .3s;
+    }
+
+    .bullet-item.hidden-step {
+      opacity: 0;
+      transform: translateY(18px);
+      pointer-events: none
+    }
+
+    .bullet-item.current-step {
+      border-color: var(--primary-border);
+      box-shadow: 0 12px 32px var(--primary-soft)
+    }
+
+    .bullet-num {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 900;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .step-hint {
+      margin-top: 16px;
+      font-size: 14px;
+      color: var(--muted);
+      font-weight: 700
+    }
+
+    /* Layout: SPLIT */
+    .layout-split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 12px
+    }
+
+    @media(max-width:860px) {
+      .layout-split-grid {
+        grid-template-columns: 1fr
+      }
+    }
+
+    .split-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 24px;
+      padding: 30px 32px;
+      box-shadow: var(--shadow);
+    }
+
+    .split-card.right {
+      border-color: var(--primary-border);
+      background: linear-gradient(160deg, var(--surface), var(--primary-soft))
+    }
+
+    .split-head {
+      font-size: clamp(22px, 2.1vw, 32px);
+      font-weight: 900;
+      margin: 0 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px
+    }
+
+    .split-badge {
+      width: 12px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--muted);
+      display: inline-block
+    }
+
+    .split-card.right .split-badge {
+      background: var(--primary)
+    }
+
+    .split-ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px
+    }
+
+    .split-ul li {
+      font-size: clamp(17px, 1.55vw, 24px);
+      line-height: 1.5;
+      font-weight: 600;
+      padding-left: 22px;
+      position: relative;
+    }
+
+    .split-ul li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: .52em;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    /* Layout: MEDIA */
+    .layout-media {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 170px);
+      justify-content: center
+    }
+
+    .media-qr-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.45fr .85fr;
+      gap: 28px;
+      align-items: stretch
+    }
+
+    @media(max-width:960px) {
+      .media-qr-grid {
+        grid-template-columns: 1fr
+      }
+    }
+
+    .media-qr-card {
+      background: var(--surface-strong);
+      border: 2px solid var(--primary-border);
+      border-radius: 26px;
+      padding: 24px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .media-qr-box {
+      background: #fff;
+      padding: 16px;
+      border-radius: 22px;
+      display: inline-block;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, .16)
+    }
+
+    .media-qr-box img {
+      width: min(320px, 38vh);
+      height: min(320px, 38vh);
+      display: block
+    }
+
+    .media-frame {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .media-frame img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 14px
+    }
+
+    .media-caption {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 16px;
+      color: var(--muted);
+      font-weight: 600
+    }
+
+    /* Layout: DIAGRAM / CHART / CARDS */
+    .diagram-frame,
+    .chart-frame {
+      flex: 1;
+      min-height: 360px;
+      max-height: calc(100vh - 250px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      width: 100%;
+    }
+
+    .diagram-frame svg {
+      max-width: 100%;
+      max-height: calc(100vh - 300px);
+      width: auto;
+      height: auto
+    }
+
+    .chart-frame svg {
+      width: 100%;
+      height: 100%;
+      max-height: calc(100vh - 300px)
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 22px;
+      margin-top: 16px;
+      align-items: stretch;
+    }
+
+    .info-card {
+      position: relative;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 22px;
+      padding: 26px 24px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-top: 5px solid var(--primary);
+    }
+
+    .info-tag {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .info-title {
+      font-size: clamp(20px, 1.9vw, 28px);
+      font-weight: 900;
+      line-height: 1.3;
+      margin: 0
+    }
+
+    .info-desc {
+      font-size: clamp(15px, 1.35vw, 20px);
+      color: var(--muted);
+      line-height: 1.55;
+      margin: 0
+    }
+
+    .flow-arrow {
+      position: absolute;
+      right: -18px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 15px;
+      z-index: 2;
+    }
+
+    .links-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      border-radius: 14px;
+      background: var(--primary-soft);
+      border: 1.5px solid var(--primary-border);
+      font-size: clamp(15px, 1.4vw, 20px);
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .link-qr-wrap {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .link-qr-box {
+      background: #fff;
+      padding: 7px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .16);
+    }
+
+    .link-qr-box img {
+      width: clamp(88px, 9vw, 118px);
+      height: clamp(88px, 9vw, 118px);
+      display: block;
+    }
+
+    @media(max-width:860px) {
+      .flow-arrow {
+        display: none
+      }
+    }
+
+    /* Spotlight Danmaku */
+    .spotlight {
+      position: fixed;
+      left: 50%;
+      top: 55%;
+      transform: translate(-50%, -50%) scale(.92);
+      width: min(840px, 86vw);
+      background: var(--surface-strong);
+      border: 2.5px solid var(--gold);
+      border-radius: 28px;
+      padding: 36px 42px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, .65), 0 0 50px rgba(251, 191, 36, .25);
+      z-index: 25;
+      opacity: 0;
+      pointer-events: none;
+      transition: all .28s cubic-bezier(.2, .9, .3, 1.1);
+    }
+
+    .spotlight.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1)
+    }
+
+    .spotlight-tag {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, .18);
+      color: var(--gold);
+      font-weight: 800;
+      font-size: 16px;
+      margin-bottom: 14px
+    }
+
+    .spotlight-text {
+      font-size: clamp(28px, 3.2vw, 46px);
+      font-weight: 800;
+      line-height: 1.4;
+      margin: 0
+    }
+
+    /* Overview Grid (O) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, .82);
+      backdrop-filter: blur(10px);
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+    }
+
+    .modal-backdrop.show {
+      display: flex
+    }
+
+    .overview-panel {
+      width: min(1200px, 94vw);
+      max-height: 86vh;
+      overflow-y: auto;
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 26px;
+      box-shadow: var(--shadow);
+    }
+
+    .overview-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 14px
+    }
+
+    .ov-card {
+      padding: 14px 16px;
+      border-radius: 16px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+      transition: transform .12s, border-color .15s;
+    }
+
+    .ov-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary)
+    }
+
+    .ov-card.active {
+      border-color: var(--primary);
+      background: var(--primary-soft)
+    }
+
+    .ov-meta {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between
+    }
+
+    .ov-title {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden
+    }
+
+    /* Bottom Progress & Presenter Controls */
+    .progress-track {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 5px;
+      background: rgba(148, 163, 184, .18);
+      z-index: 30
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width .3s ease
+    }
+
+    .bottom-bar {
+      position: fixed;
+      left: 24px;
+      right: 24px;
+      bottom: 14px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .ctrl-cluster {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-strong);
+      border: 1px solid var(--border);
+      padding: 5px 8px;
+      border-radius: 999px;
+      opacity: .45;
+      transition: opacity .2s;
+      backdrop-filter: blur(8px);
+    }
+
+    .ctrl-cluster:hover {
+      opacity: 1
+    }
+
+    .ctrl-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .ctrl-btn:hover {
+      background: var(--primary-soft);
+      color: var(--primary)
+    }
+
+    .hotkey-hint {
+      font-size: 12px;
+      color: var(--muted);
+      opacity: .6;
+      font-weight: 600
+    }
+
+    .toast {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      background: var(--surface-strong);
+      border: 1px solid var(--primary-border);
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: all .25s;
+      box-shadow: var(--shadow);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0)
+    }
+  </style>
 </head>
+
 <body>
-<canvas id="cv"></canvas>
+  <canvas id="cv"></canvas>
 
-<div class="hud-top">
-  <div class="brand-area">
-    <div class="brand-row">
-      <img id="brandLogo" class="brand-logo" alt="Logo">
-      <span id="eventChip" class="event-chip"></span>
-      <span id="modePill" class="pill">載入中</span>
-      <span id="countPill" class="pill neutral" style="display:none">已參與 0 人</span>
-      <span id="timerPill" class="pill warn" style="display:none"></span>
-      <span id="offlinePill" class="pill offline" style="display:none">本機單機模式</span>
+  <div class="hud-top">
+    <div class="brand-area">
+      <div class="brand-row">
+        <img id="brandLogo" class="brand-logo" alt="Logo">
+        <span id="eventChip" class="event-chip"></span>
+        <span id="modePill" class="pill">載入中</span>
+        <span id="countPill" class="pill neutral" style="display:none">已參與 0 人</span>
+        <span id="timerPill" class="pill warn" style="display:none"></span>
+        <span id="offlinePill" class="pill offline" style="display:none">本機單機模式</span>
+      </div>
+      <div id="interactiveHeader" class="interactive-header" style="display:none">
+        <h1 id="mainTitle"></h1>
+        <p id="subTitle"></p>
+      </div>
     </div>
-    <div id="interactiveHeader" class="interactive-header" style="display:none">
-      <h1 id="mainTitle"></h1>
-      <p id="subTitle"></p>
-    </div>
-  </div>
-  <div id="qrFloat" class="qr-float">
-    <img id="qrFloatImg" alt="QR Code">
-    <span id="qrFloatLabel">掃碼加入互動</span>
-  </div>
-</div>
-
-<div id="slideStage" class="slide-stage hidden">
-  <div id="slideInner" class="slide-inner"></div>
-</div>
-
-<div id="spotlight" class="spotlight">
-  <div id="spTag" class="spotlight-tag">現場提問聚焦</div>
-  <p id="spText" class="spotlight-text"></p>
-</div>
-
-<div id="overviewModal" class="modal-backdrop">
-  <div class="overview-panel">
-    <div class="overview-head">
-      <h2 style="margin:0">📑 全場投影片與互動總覽（點擊跳轉）</h2>
-      <button class="ctrl-btn" onclick="toggleOverview(false)" style="border:1px solid var(--border)">關閉 [O / Esc]</button>
-    </div>
-    <div id="overviewGrid" class="overview-grid"></div>
-  </div>
-</div>
-
-<div id="pinModal" class="modal-backdrop">
-  <div class="overview-panel" style="max-width:400px;text-align:center">
-    <h3 style="margin:0 0 8px">🔐 解鎖全場同步控場</h3>
-    <p style="font-size:14px;color:var(--muted);margin:0 0 16px">請輸入講師控場密碼（預設 <code>2026</code>），解鎖後即可直接用簡報筆切換全場手機畫面。</p>
-    <input id="pinInput" type="password" placeholder="輸入密碼" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:16px;margin-bottom:12px">
-    <div style="display:flex;gap:10px;justify-content:center">
-      <button class="ctrl-btn" onclick="closePinModal()" style="border:1px solid var(--border);padding:10px 18px">取消</button>
-      <button class="ctrl-btn" onclick="submitPin()" style="background:var(--primary);color:#fff;padding:10px 22px">解鎖同步</button>
+    <div id="qrFloat" class="qr-float">
+      <img id="qrFloatImg" alt="QR Code">
+      <span id="qrFloatLabel">掃碼加入互動</span>
     </div>
   </div>
-</div>
 
-<div class="bottom-bar">
-  <div class="ctrl-cluster">
-    <button class="ctrl-btn" onclick="stageAction('prev')">⬅ 上一頁</button>
-    <button class="ctrl-btn" onclick="stageAction('next')">下一步 ➡</button>
-    <button class="ctrl-btn" onclick="toggleOverview()">📑 總覽 [O]</button>
-    <button class="ctrl-btn" onclick="stageAction('toggleQr')">📱 QR [Q]</button>
-    <button class="ctrl-btn" onclick="stageAction('reload')">🔄 重載 [R]</button>
-    <button class="ctrl-btn" onclick="toggleFullscreen()">⛶ 全螢幕 [F]</button>
+  <div id="slideStage" class="slide-stage hidden">
+    <div id="slideInner" class="slide-inner"></div>
   </div>
-  <div class="hotkey-hint">簡報筆：[→ / PageDown] 下一步 ｜ [← / PageUp] 上一頁 ｜ [Q] QR ｜ [O] 總覽 ｜ [R] 熱重載 ｜ [1~5] 加票 ｜ [B] 模擬 30 人</div>
-</div>
-<div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
-<div id="toast" class="toast"></div>
 
-<script>
-const params = new URLSearchParams(location.search);
-const roomId = params.get('room') || 'main';
-const isPreview = params.get('preview') === '1';
-if (isPreview) {
-  const bar = document.querySelector('.bottom-bar');
-  if (bar) bar.style.display = 'none';
-}
-const sheetParam = params.get('sheet') || '';
-const configParam = params.get('config') || '';
-const presetParam = params.get('preset') || '';
-let presenterToken = params.get('token') || localStorage.getItem('sdi_stage_token_' + roomId) || '';
-if (params.get('token')) {
-  localStorage.setItem('sdi_stage_token_' + roomId, presenterToken);
-}
+  <div id="spotlight" class="spotlight">
+    <div id="spTag" class="spotlight-tag">現場提問聚焦</div>
+    <p id="spText" class="spotlight-text"></p>
+  </div>
 
-const cv = document.getElementById('cv');
-const ctx = cv.getContext('2d');
-let W = 1920, H = 1080, DPR = 1;
-function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth; H = window.innerHeight;
-  cv.width = W * DPR; cv.height = H * DPR;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-}
-window.addEventListener('resize', resize);
-resize();
+  <div id="overviewModal" class="modal-backdrop">
+    <div class="overview-panel">
+      <div class="overview-head">
+        <h2 style="margin:0">📑 全場投影片與互動總覽（點擊跳轉）</h2>
+        <button class="ctrl-btn" onclick="toggleOverview(false)" style="border:1px solid var(--border)">關閉 [O /
+          Esc]</button>
+      </div>
+      <div id="overviewGrid" class="overview-grid"></div>
+    </div>
+  </div>
 
-const COLORS = ['#38bdf8', '#a855f7', '#34d399', '#fb923c', '#f472b6', '#facc15'];
-const MODE_NAMES = {
-  SLIDE: '簡報講義',
-  BUBBLE: '物理碰撞氣泡圖',
-  SPECTRUM: '理念天平 / 雙向拔河',
-  MYTH: '破除迷思限時競賽',
-  QUADRANT: '二維心態落點矩陣',
-  TREE: '星空共育願景之樹',
-  DANMAKU: '滾動彈幕 × 講者聚焦牆',
-};
+  <div id="pinModal" class="modal-backdrop">
+    <div class="overview-panel" style="max-width:400px;text-align:center">
+      <h3 style="margin:0 0 8px">🔐 解鎖全場同步控場</h3>
+      <p style="font-size:14px;color:var(--muted);margin:0 0 16px">請輸入講師控場密碼（預設 <code>2026</code>），解鎖後即可直接用簡報筆切換全場手機畫面。
+      </p>
+      <input id="pinInput" type="password" placeholder="輸入密碼"
+        style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:16px;margin-bottom:12px">
+      <div style="display:flex;gap:10px;justify-content:center">
+        <button class="ctrl-btn" onclick="closePinModal()"
+          style="border:1px solid var(--border);padding:10px 18px">取消</button>
+        <button class="ctrl-btn" onclick="submitPin()"
+          style="background:var(--primary);color:#fff;padding:10px 22px">解鎖同步</button>
+      </div>
+    </div>
+  </div>
 
-let state = null;
-let offlineMode = false;
-let joinUrl = `${location.origin}/m?room=${encodeURIComponent(roomId)}`;
-let preloadedMedia = new Set();
-let lastSlideKey = '';
-let lastSlideId = '';
-let lastAppliedTheme = '';
+  <div class="bottom-bar">
+    <div class="ctrl-cluster">
+      <button class="ctrl-btn" onclick="stageAction('prev')">⬅ 上一頁</button>
+      <button class="ctrl-btn" onclick="stageAction('next')">下一步 ➡</button>
+      <button class="ctrl-btn" onclick="toggleOverview()">📑 總覽 [O]</button>
+      <button class="ctrl-btn" onclick="stageAction('toggleQr')">📱 QR [Q]</button>
+      <button class="ctrl-btn" onclick="stageAction('reload')">🔄 重載 [R]</button>
+      <button class="ctrl-btn" onclick="toggleFullscreen()">⛶ 全螢幕 [F]</button>
+    </div>
+    <div class="hotkey-hint">簡報筆：[→ / PageDown] 下一步 ｜ [← / PageUp] 上一頁 ｜ [Q] QR ｜ [O] 總覽 ｜ [R] 熱重載 ｜ [1~5] 加票 ｜ [B] 模擬
+      30 人</div>
+  </div>
+  <div class="progress-track">
+    <div id="progressFill" class="progress-fill"></div>
+  </div>
+  <div id="toast" class="toast"></div>
 
-// Canvas visual states
-const bubbles = new Map();
-let spectrumTilt = 0, spectrumTiltVel = 0, spectrumAvgLerp = 50;
-let spectrumSand = [], seenSpectrumInit = false, seenSpectrumLeft = 0, seenSpectrumRight = 0;
-let spectrumLeftLerp = 0, spectrumRightLerp = 0;
-const quadParticles = [];
-let seenQuadCount = 0;
-const treeLeaves = [], treeBeams = [], seenTreeIds = new Set();
-let treeSkyGlow = 0, cachedTreeSlotsKey = '', cachedTreeSlots = [];
-const danmakuItems = [], seenDanmakuIds = new Set();
+  <script>
+    const params = new URLSearchParams(location.search);
+    const roomId = params.get('room') || 'main';
+    const isPreview = params.get('preview') === '1';
+    if (isPreview) {
+      const bar = document.querySelector('.bottom-bar');
+      if (bar) bar.style.display = 'none';
+    }
+    const sheetParam = params.get('sheet') || '';
+    const configParam = params.get('config') || '';
+    const presetParam = params.get('preset') || '';
+    let presenterToken = params.get('token') || localStorage.getItem('sdi_stage_token_' + roomId) || '';
+    if (params.get('token')) {
+      localStorage.setItem('sdi_stage_token_' + roomId, presenterToken);
+    }
 
-const stars = Array.from({ length: 75 }, () => ({
-  x: Math.random(), y: Math.random(),
-  r: 0.8 + Math.random() * 1.9,
-  a: 0.2 + Math.random() * 0.55,
-  sp: 0.002 + Math.random() * 0.005,
-}));
+    const cv = document.getElementById('cv');
+    const ctx = cv.getContext('2d');
+    let W = 1920, H = 1080, DPR = 1;
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      cv.width = W * DPR; cv.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
 
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => t.classList.remove('show'), 2600);
-}
+    const COLORS = ['#38bdf8', '#a855f7', '#34d399', '#fb923c', '#f472b6', '#facc15'];
+    const MODE_NAMES = {
+      SLIDE: '簡報講義',
+      BUBBLE: '物理碰撞氣泡圖',
+      SPECTRUM: '理念天平 / 雙向拔河',
+      MYTH: '破除迷思限時競賽',
+      QUADRANT: '二維心態落點矩陣',
+      TREE: '星空共育願景之樹',
+      DANMAKU: '滾動彈幕 × 講者聚焦牆',
+    };
 
-function esc(s) {
-  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+    let state = null;
+    let offlineMode = false;
+    let joinUrl = `${location.origin}/m?room=${encodeURIComponent(roomId)}`;
+    let preloadedMedia = new Set();
+    let lastSlideKey = '';
+    let lastSlideId = '';
+    let lastAppliedTheme = '';
 
-// Discover LAN URL when running locally
-fetch('/api/network-info').then(r => r.json()).then(info => {
-  if ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && info.urls?.length) {
-    joinUrl = `${info.urls[0]}/m?room=${encodeURIComponent(roomId)}`;
-  }
-  refreshQrImages();
-}).catch(() => refreshQrImages());
+    // Canvas visual states
+    const bubbles = new Map();
+    let spectrumTilt = 0, spectrumTiltVel = 0, spectrumAvgLerp = 50;
+    let spectrumSand = [], seenSpectrumInit = false, seenSpectrumLeft = 0, seenSpectrumRight = 0;
+    let spectrumLeftLerp = 0, spectrumRightLerp = 0;
+    const quadParticles = [];
+    let seenQuadCount = 0;
+    const treeLeaves = [], treeBeams = [], seenTreeIds = new Set();
+    let treeSkyGlow = 0, cachedTreeSlotsKey = '', cachedTreeSlots = [];
+    const danmakuItems = [], seenDanmakuIds = new Set();
 
-function refreshQrImages() {
-  const qrSrc = '/api/qr.svg?url=' + encodeURIComponent(joinUrl);
-  document.getElementById('qrFloatImg').src = qrSrc;
-  const coverImg = document.getElementById('coverQrImg');
-  if (coverImg) coverImg.src = qrSrc;
-}
+    const stars = Array.from({ length: 75 }, () => ({
+      x: Math.random(), y: Math.random(),
+      r: 0.8 + Math.random() * 1.9,
+      a: 0.2 + Math.random() * 0.55,
+      sp: 0.002 + Math.random() * 0.005,
+    }));
 
-function preloadMedia(urls) {
-  for (const u of urls || []) {
-    if (!u || preloadedMedia.has(u)) continue;
-    preloadedMedia.add(u);
-    const img = new Image();
-    img.src = u;
-  }
-}
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove('show'), 2600);
+    }
 
-function applyTheme(cfg) {
-  if (!cfg) return;
-  const primary = cfg.primary_color || '#6366f1';
-  const theme = cfg.bg_theme || 'DARK_NEBULA';
-  if (lastAppliedTheme !== `${primary}|${theme}`) {
-    lastAppliedTheme = `${primary}|${theme}`;
-    const r = parseInt(primary.slice(1, 3), 16) || 99;
-    const g = parseInt(primary.slice(3, 5), 16) || 102;
-    const b = parseInt(primary.slice(5, 7), 16) || 241;
-    const root = document.documentElement.style;
-    root.setProperty('--primary', primary);
-    root.setProperty('--primary-soft', `rgba(${r},${g},${b},0.16)`);
-    root.setProperty('--primary-border', `rgba(${r},${g},${b},0.48)`);
-    document.body.className = `theme-${theme}`;
-  }
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
 
-  const logo = document.getElementById('brandLogo');
-  if (cfg.logo_url) {
-    logo.src = cfg.logo_url;
-    logo.style.display = 'block';
-  } else {
-    logo.style.display = 'none';
-  }
-  document.getElementById('eventChip').textContent = cfg.event_title || '';
-  document.title = `${cfg.event_title || '互動簡報'} — Stage`;
-}
+    // Discover LAN URL when running locally
+    fetch('/api/network-info').then(r => r.json()).then(info => {
+      if ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && info.urls?.length) {
+        joinUrl = `${info.urls[0]}/m?room=${encodeURIComponent(roomId)}`;
+      }
+      refreshQrImages();
+    }).catch(() => refreshQrImages());
 
-function resetVisualCaches(slideId) {
-  lastSlideId = slideId;
-  bubbles.clear();
-  spectrumTilt = 0; spectrumTiltVel = 0; spectrumAvgLerp = 50;
-  spectrumSand = []; seenSpectrumInit = false; seenSpectrumLeft = 0; seenSpectrumRight = 0;
-  spectrumLeftLerp = 0; spectrumRightLerp = 0;
-  quadParticles.length = 0; seenQuadCount = 0;
-  treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear();
-  treeSkyGlow = 0; cachedTreeSlotsKey = '';
-  danmakuItems.length = 0; seenDanmakuIds.clear();
-}
+    function refreshQrImages() {
+      const qrSrc = '/api/qr.svg?url=' + encodeURIComponent(joinUrl);
+      document.getElementById('qrFloatImg').src = qrSrc;
+      const coverImg = document.getElementById('coverQrImg');
+      if (coverImg) coverImg.src = qrSrc;
+    }
 
-function syncVisualData(s) {
-  if (!s) return;
-  if (s.slideId !== lastSlideId) resetVisualCaches(s.slideId);
-  const st = s.stats || {};
+    function preloadMedia(urls) {
+      for (const u of urls || []) {
+        if (!u || preloadedMedia.has(u)) continue;
+        preloadedMedia.add(u);
+        const img = new Image();
+        img.src = u;
+      }
+    }
 
-  if (s.mode === 'BUBBLE') {
-    const opts = s.options || [];
-    const nOpts = Math.max(1, opts.length);
-    opts.forEach((o, i) => {
-      const count = st.counts?.[o.key] || 0;
-      if (!bubbles.has(o.key)) {
-        const laneX = W * 0.22 + ((i + 0.5) / nOpts) * (W * 0.56);
-        bubbles.set(o.key, {
-          key: o.key, label: o.label, color: COLORS[i % COLORS.length],
-          x: laneX + (Math.random() - 0.5) * 40,
-          y: H * 0.34 + (i % 2) * 35,
-          vx: (Math.random() - 0.5) * 2.5,
-          vy: 0,
-          r: 70, targetR: 70, count,
-          pulse: 0, popDelta: 0,
-        });
+    function applyTheme(cfg) {
+      if (!cfg) return;
+      const primary = cfg.primary_color || '#6366f1';
+      const theme = cfg.bg_theme || 'DARK_NEBULA';
+      if (lastAppliedTheme !== `${primary}|${theme}`) {
+        lastAppliedTheme = `${primary}|${theme}`;
+        const r = parseInt(primary.slice(1, 3), 16) || 99;
+        const g = parseInt(primary.slice(3, 5), 16) || 102;
+        const b = parseInt(primary.slice(5, 7), 16) || 241;
+        const root = document.documentElement.style;
+        root.setProperty('--primary', primary);
+        root.setProperty('--primary-soft', `rgba(${r},${g},${b},0.16)`);
+        root.setProperty('--primary-border', `rgba(${r},${g},${b},0.48)`);
+        document.body.className = `theme-${theme}`;
+      }
+
+      const logo = document.getElementById('brandLogo');
+      if (cfg.logo_url) {
+        logo.src = cfg.logo_url;
+        logo.style.display = 'block';
       } else {
-        const b = bubbles.get(o.key);
-        const delta = count - b.count;
-        if (delta > 0) {
-          const jump = Math.min(23, 11.5 + Math.sqrt(delta) * 3.4);
-          b.vy = Math.min(b.vy, 0) - jump;
-          b.vx += (Math.random() - 0.5) * 5.5;
-          b.pulse = 1;
-          b.popDelta = delta;
-        }
-        b.count = count;
-        b.label = o.label;
+        logo.style.display = 'none';
       }
-    });
-  } else if (s.mode === 'SPECTRUM') {
-    const k1 = s.options?.[0]?.key || 'opt_1';
-    const k2 = s.options?.[1]?.key || 'opt_2';
-    const lc = st.counts?.[k1] || 0;
-    const rc = st.counts?.[k2] || 0;
-    if (!seenSpectrumInit) {
-      seenSpectrumInit = true;
-      seenSpectrumLeft = lc;
-      seenSpectrumRight = rc;
-    } else {
-      const spawnSideSand = (side, delta) => {
-        const n = Math.min(48, Math.max(6, delta * 9));
-        for (let i = 0; i < n; i++) {
-          spectrumSand.push({
-            side,
-            ox: (Math.random() - 0.5) * 46,
-            y: 170 + Math.random() * 28,
-            vx: (Math.random() - 0.5) * 0.9,
-            vy: 1.5 + Math.random() * 2.8,
-            r: 2.3 + Math.random() * 2.5,
-            delay: Math.floor(Math.random() * 14),
-            shade: Math.random(),
-          });
-        }
-        if (spectrumSand.length > 360) spectrumSand.splice(0, spectrumSand.length - 360);
-      };
-      if (lc > seenSpectrumLeft) spawnSideSand('left', lc - seenSpectrumLeft);
-      if (rc > seenSpectrumRight) spawnSideSand('right', rc - seenSpectrumRight);
-      seenSpectrumLeft = lc;
-      seenSpectrumRight = rc;
+      document.getElementById('eventChip').textContent = cfg.event_title || '';
+      document.title = `${cfg.event_title || '互動簡報'} — Stage`;
     }
-  } else if (s.mode === 'QUADRANT') {
-    const pts = st.recentPoints || [];
-    if (pts.length < seenQuadCount) { quadParticles.length = 0; seenQuadCount = 0; }
-    for (let i = seenQuadCount; i < pts.length; i++) {
-      quadParticles.push({
-        tx: pts[i].x / 100, ty: pts[i].y / 100, cx: 0.5, cy: 1.05,
-        r: 4 + Math.random() * 3, alpha: 0.45 + Math.random() * 0.35,
-      });
+
+    function resetVisualCaches(slideId) {
+      lastSlideId = slideId;
+      bubbles.clear();
+      spectrumTilt = 0; spectrumTiltVel = 0; spectrumAvgLerp = 50;
+      spectrumSand = []; seenSpectrumInit = false; seenSpectrumLeft = 0; seenSpectrumRight = 0;
+      spectrumLeftLerp = 0; spectrumRightLerp = 0;
+      quadParticles.length = 0; seenQuadCount = 0;
+      treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear();
+      treeSkyGlow = 0; cachedTreeSlotsKey = '';
+      danmakuItems.length = 0; seenDanmakuIds.clear();
     }
-    seenQuadCount = pts.length;
-    if (quadParticles.length > 800) quadParticles.splice(0, quadParticles.length - 800);
-  } else if (s.mode === 'TREE') {
-    const bl = st.recentBlessings || [];
-    if (bl.length === 0) {
-      treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear(); treeSkyGlow = 0;
-    } else {
-      bl.forEach((b, idx) => {
-        const key = b.id || `${idx}_${b.text}`;
-        if (!seenTreeIds.has(key)) {
-          const slotIdx = seenTreeIds.size;
-          seenTreeIds.add(key);
-          const pt = getTreeTargetPoint(slotIdx);
-          treeBeams.push({
-            x: W / 2 + (Math.random() - 0.5) * 200, y: H * 0.92,
-            tx: pt.x, ty: pt.y, kind: pt.kind, slotIdx,
-            phase: (slotIdx * 1.37) % (Math.PI * 2),
-            p: 0, color: COLORS[slotIdx % COLORS.length], text: b.text,
-          });
-        }
-      });
-    }
-  } else if (s.mode === 'DANMAKU') {
-    const msgs = st.messages || [];
-    for (const m of msgs) {
-      if (!seenDanmakuIds.has(m.id)) {
-        seenDanmakuIds.add(m.id);
-        const lane = Math.floor(Math.random() * 8);
-        danmakuItems.push({
-          id: m.id, tag: m.tag, text: m.text,
-          x: W + 40 + Math.random() * 120,
-          y: H * 0.25 + lane * ((H * 0.62) / 8),
-          speed: 1.8 + Math.random() * 1.3,
-          color: COLORS[lane % COLORS.length],
+
+    function syncVisualData(s) {
+      if (!s) return;
+      if (s.slideId !== lastSlideId) resetVisualCaches(s.slideId);
+      const st = s.stats || {};
+
+      if (s.mode === 'BUBBLE') {
+        const opts = s.options || [];
+        const nOpts = Math.max(1, opts.length);
+        opts.forEach((o, i) => {
+          const count = st.counts?.[o.key] || 0;
+          if (!bubbles.has(o.key)) {
+            const laneX = W * 0.22 + ((i + 0.5) / nOpts) * (W * 0.56);
+            bubbles.set(o.key, {
+              key: o.key, label: o.label, color: COLORS[i % COLORS.length],
+              x: laneX + (Math.random() - 0.5) * 40,
+              y: H * 0.34 + (i % 2) * 35,
+              vx: (Math.random() - 0.5) * 2.5,
+              vy: 0,
+              r: 70, targetR: 70, count,
+              pulse: 0, popDelta: 0,
+            });
+          } else {
+            const b = bubbles.get(o.key);
+            const delta = count - b.count;
+            if (delta > 0) {
+              const jump = Math.min(23, 11.5 + Math.sqrt(delta) * 3.4);
+              b.vy = Math.min(b.vy, 0) - jump;
+              b.vx += (Math.random() - 0.5) * 5.5;
+              b.pulse = 1;
+              b.popDelta = delta;
+            }
+            b.count = count;
+            b.label = o.label;
+          }
         });
+      } else if (s.mode === 'SPECTRUM') {
+        const k1 = s.options?.[0]?.key || 'opt_1';
+        const k2 = s.options?.[1]?.key || 'opt_2';
+        const lc = st.counts?.[k1] || 0;
+        const rc = st.counts?.[k2] || 0;
+        if (!seenSpectrumInit) {
+          seenSpectrumInit = true;
+          seenSpectrumLeft = lc;
+          seenSpectrumRight = rc;
+        } else {
+          const spawnSideSand = (side, delta) => {
+            const n = Math.min(48, Math.max(6, delta * 9));
+            for (let i = 0; i < n; i++) {
+              spectrumSand.push({
+                side,
+                ox: (Math.random() - 0.5) * 46,
+                y: 170 + Math.random() * 28,
+                vx: (Math.random() - 0.5) * 0.9,
+                vy: 1.5 + Math.random() * 2.8,
+                r: 2.3 + Math.random() * 2.5,
+                delay: Math.floor(Math.random() * 14),
+                shade: Math.random(),
+              });
+            }
+            if (spectrumSand.length > 360) spectrumSand.splice(0, spectrumSand.length - 360);
+          };
+          if (lc > seenSpectrumLeft) spawnSideSand('left', lc - seenSpectrumLeft);
+          if (rc > seenSpectrumRight) spawnSideSand('right', rc - seenSpectrumRight);
+          seenSpectrumLeft = lc;
+          seenSpectrumRight = rc;
+        }
+      } else if (s.mode === 'QUADRANT') {
+        const pts = st.recentPoints || [];
+        if (pts.length < seenQuadCount) { quadParticles.length = 0; seenQuadCount = 0; }
+        for (let i = seenQuadCount; i < pts.length; i++) {
+          quadParticles.push({
+            tx: pts[i].x / 100, ty: pts[i].y / 100, cx: 0.5, cy: 1.05,
+            r: 4 + Math.random() * 3, alpha: 0.45 + Math.random() * 0.35,
+          });
+        }
+        seenQuadCount = pts.length;
+        if (quadParticles.length > 800) quadParticles.splice(0, quadParticles.length - 800);
+      } else if (s.mode === 'TREE') {
+        const bl = st.recentBlessings || [];
+        if (bl.length === 0) {
+          treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear(); treeSkyGlow = 0;
+        } else {
+          bl.forEach((b, idx) => {
+            const key = b.id || `${idx}_${b.text}`;
+            if (!seenTreeIds.has(key)) {
+              const slotIdx = seenTreeIds.size;
+              seenTreeIds.add(key);
+              const pt = getTreeTargetPoint(slotIdx);
+              treeBeams.push({
+                x: W / 2 + (Math.random() - 0.5) * 200, y: H * 0.92,
+                tx: pt.x, ty: pt.y, kind: pt.kind, slotIdx,
+                phase: (slotIdx * 1.37) % (Math.PI * 2),
+                p: 0, color: COLORS[slotIdx % COLORS.length], text: b.text,
+              });
+            }
+          });
+        }
+      } else if (s.mode === 'DANMAKU') {
+        const msgs = st.messages || [];
+        for (const m of msgs) {
+          if (!seenDanmakuIds.has(m.id)) {
+            seenDanmakuIds.add(m.id);
+            const lane = Math.floor(Math.random() * 8);
+            danmakuItems.push({
+              id: m.id, tag: m.tag, text: m.text,
+              x: W + 40 + Math.random() * 120,
+              y: H * 0.25 + lane * ((H * 0.62) / 8),
+              speed: 1.8 + Math.random() * 1.3,
+              color: COLORS[lane % COLORS.length],
+            });
+          }
+        }
+        const sp = document.getElementById('spotlight');
+        const spMsg = st.spotlightId ? msgs.find(m => m.id === st.spotlightId) : null;
+        if (spMsg) {
+          document.getElementById('spTag').textContent = `# ${spMsg.tag}`;
+          document.getElementById('spText').textContent = spMsg.text;
+          sp.classList.add('show');
+        } else {
+          sp.classList.remove('show');
+        }
+      } else {
+        document.getElementById('spotlight').classList.remove('show');
       }
     }
-    const sp = document.getElementById('spotlight');
-    const spMsg = st.spotlightId ? msgs.find(m => m.id === st.spotlightId) : null;
-    if (spMsg) {
-      document.getElementById('spTag').textContent = `# ${spMsg.tag}`;
-      document.getElementById('spText').textContent = spMsg.text;
-      sp.classList.add('show');
-    } else {
-      sp.classList.remove('show');
-    }
-  } else {
-    document.getElementById('spotlight').classList.remove('show');
-  }
-}
 
-function renderSlideDOM(s) {
-  const stageEl = document.getElementById('slideStage');
-  const innerEl = document.getElementById('slideInner');
-  const interHeader = document.getElementById('interactiveHeader');
+    function renderSlideDOM(s) {
+      const stageEl = document.getElementById('slideStage');
+      const innerEl = document.getElementById('slideInner');
+      const interHeader = document.getElementById('interactiveHeader');
 
-  if (!s) return;
-  const key = `${s.slideId}|${s.mode}|${s.layout}|${s.subStep}|${s.title}|${s.body}|${s.mediaUrl}|${s.diagramCode || ''}|${JSON.stringify(s.linksSpec || '')}`;
-  const isSlide = s.mode === 'SLIDE';
+      if (!s) return;
+      const key = `${s.slideId}|${s.mode}|${s.layout}|${s.subStep}|${s.title}|${s.body}|${s.mediaUrl}|${s.diagramCode || ''}|${JSON.stringify(s.linksSpec || '')}`;
+      const isSlide = s.mode === 'SLIDE';
 
-  // Floating QR visibility: hide automatically on COVER or MEDIA+JOIN_QR (which render large QR card)
-  const qrFloat = document.getElementById('qrFloat');
-  const displayUrl = s.config?.join_url_display || joinUrl;
-  document.getElementById('qrFloatLabel').textContent = s.config?.join_url_display || '掃碼加入互動';
-  const isBigJoinQrMedia = isSlide && s.layout === 'MEDIA' && /^JOIN_QR\b/i.test(String(s.body || '').trim());
-  const showFloatQr = Boolean(s.qrVisible) && !(isSlide && s.layout === 'COVER') && !isBigJoinQrMedia;
-  qrFloat.classList.toggle('hidden', !showFloatQr);
+      // Floating QR visibility: hide automatically on COVER or MEDIA+JOIN_QR (which render large QR card)
+      const qrFloat = document.getElementById('qrFloat');
+      const displayUrl = s.config?.join_url_display || joinUrl;
+      document.getElementById('qrFloatLabel').textContent = s.config?.join_url_display || '掃碼加入互動';
+      const isBigJoinQrMedia = isSlide && s.layout === 'MEDIA' && /^JOIN_QR\b/i.test(String(s.body || '').trim());
+      const showFloatQr = Boolean(s.qrVisible) && !(isSlide && s.layout === 'COVER') && !isBigJoinQrMedia;
+      qrFloat.classList.toggle('hidden', !showFloatQr);
 
-  // HUD pills
-  const total = Math.max(1, s.total || 1);
-  document.getElementById('progressFill').style.width = `${Math.round(((s.idx + 1) / total) * 100)}%`;
-  document.getElementById('modePill').textContent = `${s.idx + 1} / ${total} · ${MODE_NAMES[s.mode] || s.mode}${isSlide && s.layout ? ' · ' + s.layout : ''}`;
+      // HUD pills
+      const total = Math.max(1, s.total || 1);
+      document.getElementById('progressFill').style.width = `${Math.round(((s.idx + 1) / total) * 100)}%`;
+      document.getElementById('modePill').textContent = `${s.idx + 1} / ${total} · ${MODE_NAMES[s.mode] || s.mode}${isSlide && s.layout ? ' · ' + s.layout : ''}`;
 
-  const countPill = document.getElementById('countPill');
-  const timerPill = document.getElementById('timerPill');
-  if (isSlide) {
-    countPill.style.display = 'none';
-    timerPill.style.display = 'none';
-    interHeader.style.display = 'none';
-    stageEl.classList.remove('hidden');
-  } else {
-    countPill.style.display = 'inline-block';
-    countPill.textContent = `已參與 ${s.stats?.totalVotes || 0} 人`;
-    interHeader.style.display = 'block';
-    document.getElementById('mainTitle').textContent = s.title || '';
-    document.getElementById('subTitle').textContent = s.subtitle || '';
-    stageEl.classList.add('hidden');
+      const countPill = document.getElementById('countPill');
+      const timerPill = document.getElementById('timerPill');
+      if (isSlide) {
+        countPill.style.display = 'none';
+        timerPill.style.display = 'none';
+        interHeader.style.display = 'none';
+        stageEl.classList.remove('hidden');
+      } else {
+        countPill.style.display = 'inline-block';
+        countPill.textContent = `已參與 ${s.stats?.totalVotes || 0} 人`;
+        interHeader.style.display = 'block';
+        document.getElementById('mainTitle').textContent = s.title || '';
+        document.getElementById('subTitle').textContent = s.subtitle || '';
+        stageEl.classList.add('hidden');
 
-    if (s.mode === 'MYTH' && s.phase === 'READY') {
-      timerPill.style.display = 'inline-block';
-      timerPill.textContent = '⏳ 準備中（按下一頁開始作答）';
-    } else if (s.timerEndsAt && s.phase === 'VOTING') {
-      const rem = Math.max(0, Math.ceil((s.timerEndsAt - Date.now()) / 1000));
-      timerPill.style.display = 'inline-block';
-      timerPill.textContent = `⏱ ${rem}s`;
-    } else if (s.phase === 'LOCKED') {
-      timerPill.style.display = 'inline-block';
-      timerPill.textContent = '🔒 已截止作答';
-    } else if (s.phase === 'REVEALED') {
-      timerPill.style.display = 'inline-block';
-      timerPill.textContent = '✨ 答案已揭曉';
-    } else {
-      timerPill.style.display = 'none';
-    }
-  }
+        if (s.mode === 'MYTH' && s.phase === 'READY') {
+          timerPill.style.display = 'inline-block';
+          timerPill.textContent = '⏳ 準備中（按下一頁開始作答）';
+        } else if (s.timerEndsAt && s.phase === 'VOTING') {
+          const rem = Math.max(0, Math.ceil((s.timerEndsAt - Date.now()) / 1000));
+          timerPill.style.display = 'inline-block';
+          timerPill.textContent = `⏱ ${rem}s`;
+        } else if (s.phase === 'LOCKED') {
+          timerPill.style.display = 'inline-block';
+          timerPill.textContent = '🔒 已截止作答';
+        } else if (s.phase === 'REVEALED') {
+          timerPill.style.display = 'inline-block';
+          timerPill.textContent = '✨ 答案已揭曉';
+        } else {
+          timerPill.style.display = 'none';
+        }
+      }
 
-  if (!isSlide || lastSlideKey === key) return;
-  lastSlideKey = key;
+      if (!isSlide || lastSlideKey === key) return;
+      lastSlideKey = key;
 
-  const layout = s.layout || 'BULLETS';
-  const pcUrl = `${location.host}/pc${roomId && roomId !== 'main' ? '?room=' + encodeURIComponent(roomId) : ''}`;
-  if (layout === 'COVER') {
-    const qrSrc = '/api/qr.svg?url=' + encodeURIComponent(joinUrl);
-    innerEl.innerHTML = `
+      const layout = s.layout || 'BULLETS';
+      const pcUrl = `${location.host}/pc${roomId && roomId !== 'main' ? '?room=' + encodeURIComponent(roomId) : ''}`;
+      if (layout === 'COVER') {
+        const qrSrc = '/api/qr.svg?url=' + encodeURIComponent(joinUrl);
+        innerEl.innerHTML = `
       <div class="layout-cover">
         <div>
           <div class="cover-accent"></div>
@@ -754,10 +1433,10 @@ function renderSlideDOM(s) {
           <div style="margin-top:10px;padding:7px 12px;border-radius:10px;background:var(--primary-soft);border:1px solid var(--primary-border);font-size:13px;font-weight:800;color:var(--primary)">💻 筆電同步入口：${esc(pcUrl)}</div>
         </div>
       </div>`;
-  } else if (layout === 'QUOTE') {
-    const parts = s.bullets?.length ? s.bullets : (s.body ? [s.body] : []);
-    if (s.mediaUrl) {
-      innerEl.innerHTML = `
+      } else if (layout === 'QUOTE') {
+        const parts = s.bullets?.length ? s.bullets : (s.body ? [s.body] : []);
+        if (s.mediaUrl) {
+          innerEl.innerHTML = `
         <div class="quote-with-media">
           <div>
             <div class="quote-mark">“</div>
@@ -767,19 +1446,19 @@ function renderSlideDOM(s) {
           </div>
           <div class="illus-card"><img src="${esc(s.mediaUrl)}" alt="${esc(s.title)}"></div>
         </div>`;
-    } else {
-      innerEl.innerHTML = `
+        } else {
+          innerEl.innerHTML = `
         <div class="layout-quote">
           <div class="quote-mark">“</div>
           <h1 class="quote-main">${esc(parts[0] || s.title)}</h1>
           ${parts[1] ? `<p class="quote-trans">${esc(parts[1])}</p>` : ''}
           <div class="quote-attr">— ${esc(s.subtitle || s.title)}</div>
         </div>`;
-    }
-  } else if (layout === 'BULLETS') {
-    const items = s.bullets || [];
-    const step = s.subStep || 0;
-    const listHtml = `
+        }
+      } else if (layout === 'BULLETS') {
+        const items = s.bullets || [];
+        const step = s.subStep || 0;
+        const listHtml = `
       <div class="bullet-list">
         ${items.map((txt, i) => {
           const visible = i < step;
@@ -791,38 +1470,38 @@ function renderSlideDOM(s) {
         }).join('')}
       </div>
       <div class="step-hint">漸進重點展開：${Math.min(step, items.length)} / ${items.length} ${step < items.length ? '（按簡報筆下一頁展開下一點）' : '（已全部展開，再按一次前往下一頁）'}</div>`;
-    innerEl.innerHTML = `
+        innerEl.innerHTML = `
       <div class="layout-bullets">
         <h1 class="slide-h">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub">${esc(s.subtitle)}</p>` : ''}
         ${s.mediaUrl ? `<div class="bullets-with-media"><div>${listHtml}</div><div class="illus-card"><img src="${esc(s.mediaUrl)}" alt="${esc(s.title)}"></div></div>` : listHtml}
       </div>`;
-  } else if (layout === 'SPLIT') {
-    const left = s.columns?.left || [];
-    const right = s.columns?.right || [];
-    const renderCol = (arr, isRight) => {
-      if (!arr.length) return '';
-      const hasHead = arr.length > 1 && (/[：:]$/.test(arr[0]) || (/^[•\-]/.test(arr[1]) && !/^[•\-]/.test(arr[0])));
-      const head = hasHead ? arr[0].replace(/[：:]$/, '') : (isRight ? '解決方案 / 建議' : '現況 / 對照');
-      const list = (hasHead ? arr.slice(1) : arr).map(x => x.replace(/^[•\-]\s*/, ''));
-      return `
+      } else if (layout === 'SPLIT') {
+        const left = s.columns?.left || [];
+        const right = s.columns?.right || [];
+        const renderCol = (arr, isRight) => {
+          if (!arr.length) return '';
+          const hasHead = arr.length > 1 && (/[：:]$/.test(arr[0]) || (/^[•\-]/.test(arr[1]) && !/^[•\-]/.test(arr[0])));
+          const head = hasHead ? arr[0].replace(/[：:]$/, '') : (isRight ? '解決方案 / 建議' : '現況 / 對照');
+          const list = (hasHead ? arr.slice(1) : arr).map(x => x.replace(/^[•\-]\s*/, ''));
+          return `
         <div class="split-card ${isRight ? 'right' : ''}">
           <h2 class="split-head"><span class="split-badge"></span>${esc(head)}</h2>
           <ul class="split-ul">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
         </div>`;
-    };
-    innerEl.innerHTML = `
+        };
+        innerEl.innerHTML = `
       <div>
         <h1 class="slide-h">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub">${esc(s.subtitle)}</p>` : ''}
         <div class="layout-split-grid">${renderCol(left, false)}${renderCol(right, true)}</div>
       </div>`;
-  } else if (layout === 'MEDIA') {
-    const rawBody = String(s.body || '').trim();
-    const showJoinQr = /^JOIN_QR\b/i.test(rawBody);
-    const cleanBody = rawBody.replace(/^JOIN_QR\s*(?:\|\s*)?/i, '').trim();
-    const qrSrc = '/api/qr.svg?url=' + encodeURIComponent(joinUrl);
-    innerEl.innerHTML = `
+      } else if (layout === 'MEDIA') {
+        const rawBody = String(s.body || '').trim();
+        const showJoinQr = /^JOIN_QR\b/i.test(rawBody);
+        const cleanBody = rawBody.replace(/^JOIN_QR\s*(?:\|\s*)?/i, '').trim();
+        const qrSrc = '/api/qr.svg?url=' + encodeURIComponent(joinUrl);
+        innerEl.innerHTML = `
       <div class="layout-media">
         <h1 class="slide-h" style="font-size:clamp(24px,2.5vw,38px)">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub" style="margin-bottom:16px">${esc(s.subtitle)}</p>` : ''}
@@ -844,25 +1523,25 @@ function renderSlideDOM(s) {
         `}
         ${cleanBody ? `<div class="media-caption">${esc(cleanBody)}</div>` : ''}
       </div>`;
-  } else if (layout === 'DIAGRAM') {
-    innerEl.innerHTML = `
+      } else if (layout === 'DIAGRAM') {
+        innerEl.innerHTML = `
       <div class="layout-media">
         <h1 class="slide-h" style="font-size:clamp(24px,2.5vw,38px)">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub" style="margin-bottom:16px">${esc(s.subtitle)}</p>` : ''}
         <div id="mermaidBox" class="diagram-frame"><span style="color:var(--muted)">正在繪製向量圖表...</span></div>
       </div>`;
-    renderMermaidDiagram(s.diagramCode || s.body || '');
-  } else if (layout === 'CHART') {
-    innerEl.innerHTML = `
+        renderMermaidDiagram(s.diagramCode || s.body || '');
+      } else if (layout === 'CHART') {
+        innerEl.innerHTML = `
       <div class="layout-media">
         <h1 class="slide-h" style="font-size:clamp(24px,2.5vw,38px)">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub" style="margin-bottom:16px">${esc(s.subtitle)}</p>` : ''}
         <div class="chart-frame">${renderChartSVG(s.chartSpec, s.config)}</div>
       </div>`;
-  } else if (layout === 'CARDS') {
-    const spec = s.cardsSpec || { flow: false, cards: [] };
-    const cards = spec.cards || [];
-    innerEl.innerHTML = `
+      } else if (layout === 'CARDS') {
+        const spec = s.cardsSpec || { flow: false, cards: [] };
+        const cards = spec.cards || [];
+        innerEl.innerHTML = `
       <div>
         <h1 class="slide-h">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub">${esc(s.subtitle)}</p>` : ''}
@@ -877,9 +1556,9 @@ function renderSlideDOM(s) {
           `).join('')}
         </div>
       </div>`;
-  } else if (layout === 'LINKS') {
-    const links = s.linksSpec?.links || [];
-    innerEl.innerHTML = `
+      } else if (layout === 'LINKS') {
+        const links = s.linksSpec?.links || [];
+        innerEl.innerHTML = `
       <div>
         <h1 class="slide-h">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub">${esc(s.subtitle)}</p>` : ''}
@@ -901,146 +1580,146 @@ function renderSlideDOM(s) {
             </div>`).join('')}
         </div>
       </div>`;
-  }
-}
+      }
+    }
 
-let mermaidPromise = null;
-async function renderMermaidDiagram(code) {
-  const box = document.getElementById('mermaidBox');
-  if (!box) return;
-  if (!code.trim()) {
-    box.innerHTML = '<span style="color:var(--muted)">尚未填寫 Mermaid 圖表語法</span>';
-    return;
-  }
-  try {
-    if (!mermaidPromise) {
-      mermaidPromise = import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs').then(m => m.default);
+    let mermaidPromise = null;
+    async function renderMermaidDiagram(code) {
+      const box = document.getElementById('mermaidBox');
+      if (!box) return;
+      if (!code.trim()) {
+        box.innerHTML = '<span style="color:var(--muted)">尚未填寫 Mermaid 圖表語法</span>';
+        return;
+      }
+      try {
+        if (!mermaidPromise) {
+          mermaidPromise = import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs').then(m => m.default);
+        }
+        const mermaid = await mermaidPromise;
+        const light = isLightTheme();
+        const primary = state?.config?.primary_color || '#6366f1';
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: light ? 'default' : 'dark',
+          themeVariables: {
+            primaryColor: primary,
+            primaryBorderColor: primary,
+            lineColor: light ? '#475569' : '#94a3b8',
+            fontFamily: '"Noto Sans TC","Microsoft JhengHei",sans-serif',
+            fontSize: '18px',
+          },
+        });
+        const uid = 'mmd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        const { svg } = await mermaid.render(uid, code);
+        if (document.getElementById('mermaidBox')) {
+          document.getElementById('mermaidBox').innerHTML = svg;
+        }
+      } catch {
+        box.innerHTML = renderFallbackDiagramSVG(code);
+      }
     }
-    const mermaid = await mermaidPromise;
-    const light = isLightTheme();
-    const primary = state?.config?.primary_color || '#6366f1';
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: light ? 'default' : 'dark',
-      themeVariables: {
-        primaryColor: primary,
-        primaryBorderColor: primary,
-        lineColor: light ? '#475569' : '#94a3b8',
-        fontFamily: '"Noto Sans TC","Microsoft JhengHei",sans-serif',
-        fontSize: '18px',
-      },
-    });
-    const uid = 'mmd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-    const { svg } = await mermaid.render(uid, code);
-    if (document.getElementById('mermaidBox')) {
-      document.getElementById('mermaidBox').innerHTML = svg;
-    }
-  } catch {
-    box.innerHTML = renderFallbackDiagramSVG(code);
-  }
-}
 
-function renderFallbackDiagramSVG(code) {
-  const lines = String(code || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.includes('-->'));
-  const nodes = [];
-  const seen = new Set();
-  for (const l of lines) {
-    for (const part of l.split('-->')) {
-      const label = part.replace(/^[^\[]*[\[\(\{"]+|[\]\)\}"]+$/g, '').replace(/"/g, '').trim();
-      if (label && !seen.has(label)) { seen.add(label); nodes.push(label); }
-    }
-  }
-  if (!nodes.length) return `<pre style="text-align:left;color:var(--text);font-size:15px;white-space:pre-wrap">${esc(code)}</pre>`;
-  const w = Math.max(900, nodes.length * 220), h = 240;
-  const step = w / nodes.length;
-  const light = isLightTheme();
-  return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
+    function renderFallbackDiagramSVG(code) {
+      const lines = String(code || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.includes('-->'));
+      const nodes = [];
+      const seen = new Set();
+      for (const l of lines) {
+        for (const part of l.split('-->')) {
+          const label = part.replace(/^[^\[]*[\[\(\{"]+|[\]\)\}"]+$/g, '').replace(/"/g, '').trim();
+          if (label && !seen.has(label)) { seen.add(label); nodes.push(label); }
+        }
+      }
+      if (!nodes.length) return `<pre style="text-align:left;color:var(--text);font-size:15px;white-space:pre-wrap">${esc(code)}</pre>`;
+      const w = Math.max(900, nodes.length * 220), h = 240;
+      const step = w / nodes.length;
+      const light = isLightTheme();
+      return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
     ${nodes.map((n, i) => {
-      const x = i * step + 20, bw = step - 54;
-      return `<rect x="${x}" y="70" width="${bw}" height="96" rx="16" fill="${light ? '#ffffff' : '#1e293b'}" stroke="${COLORS[i % COLORS.length]}" stroke-width="2.5"/>
+        const x = i * step + 20, bw = step - 54;
+        return `<rect x="${x}" y="70" width="${bw}" height="96" rx="16" fill="${light ? '#ffffff' : '#1e293b'}" stroke="${COLORS[i % COLORS.length]}" stroke-width="2.5"/>
         <text x="${x + bw / 2}" y="124" text-anchor="middle" fill="${light ? '#0f172a' : '#f8fafc'}" font-size="16" font-weight="700">${esc(n.slice(0, 18))}</text>
         ${i < nodes.length - 1 ? `<path d="M${x + bw + 6} 118 H${x + step - 12}" stroke="#6366f1" stroke-width="4"/><polygon points="${x + step - 14},110 ${x + step - 2},118 ${x + step - 14},126" fill="#6366f1"/>` : ''}`;
-    }).join('')}
+      }).join('')}
   </svg>`;
-}
+    }
 
-function renderChartSVG(spec, cfg) {
-  const items = spec?.items || [];
-  if (!items.length) return '<span style="color:var(--muted)">尚未填寫圖表數據（格式：項目: 數值）</span>';
-  const type = spec.chartType || 'bar';
-  const unit = spec.unit || '';
-  const light = isLightTheme();
-  const txtColor = light ? '#0f172a' : '#f8fafc';
-  const mutedColor = light ? '#475569' : '#94a3b8';
-  const gridColor = light ? 'rgba(15,23,42,0.1)' : 'rgba(148,163,184,0.16)';
+    function renderChartSVG(spec, cfg) {
+      const items = spec?.items || [];
+      if (!items.length) return '<span style="color:var(--muted)">尚未填寫圖表數據（格式：項目: 數值）</span>';
+      const type = spec.chartType || 'bar';
+      const unit = spec.unit || '';
+      const light = isLightTheme();
+      const txtColor = light ? '#0f172a' : '#f8fafc';
+      const mutedColor = light ? '#475569' : '#94a3b8';
+      const gridColor = light ? 'rgba(15,23,42,0.1)' : 'rgba(148,163,184,0.16)';
 
-  if (type === 'pie' || type === 'donut') {
-    const total = Math.max(0.0001, items.reduce((a, b) => a + Math.max(0, b.value), 0));
-    let acc = -Math.PI / 2;
-    const cx = 310, cy = 230, r = 165, ir = 90;
-    const slices = items.map((it, i) => {
-      const ang = (Math.max(0, it.value) / total) * Math.PI * 2;
-      const x1 = cx + Math.cos(acc) * r, y1 = cy + Math.sin(acc) * r;
-      const x2 = cx + Math.cos(acc + ang) * r, y2 = cy + Math.sin(acc + ang) * r;
-      const ix1 = cx + Math.cos(acc + ang) * ir, iy1 = cy + Math.sin(acc + ang) * ir;
-      const ix2 = cx + Math.cos(acc) * ir, iy2 = cy + Math.sin(acc) * ir;
-      const large = ang > Math.PI ? 1 : 0;
-      const d = `M${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} L${ix1},${iy1} A${ir},${ir} 0 ${large},0 ${ix2},${iy2} Z`;
-      acc += ang;
-      return `<path d="${d}" fill="${COLORS[i % COLORS.length]}" stroke="${light ? '#fff' : '#0f172a'}" stroke-width="3"/>`;
-    }).join('');
-    const legend = items.map((it, i) => {
-      const pct = Math.round((Math.max(0, it.value) / total) * 100);
-      const y = 95 + i * 52;
-      return `<rect x="560" y="${y - 16}" width="20" height="20" rx="6" fill="${COLORS[i % COLORS.length]}"/>
+      if (type === 'pie' || type === 'donut') {
+        const total = Math.max(0.0001, items.reduce((a, b) => a + Math.max(0, b.value), 0));
+        let acc = -Math.PI / 2;
+        const cx = 310, cy = 230, r = 165, ir = 90;
+        const slices = items.map((it, i) => {
+          const ang = (Math.max(0, it.value) / total) * Math.PI * 2;
+          const x1 = cx + Math.cos(acc) * r, y1 = cy + Math.sin(acc) * r;
+          const x2 = cx + Math.cos(acc + ang) * r, y2 = cy + Math.sin(acc + ang) * r;
+          const ix1 = cx + Math.cos(acc + ang) * ir, iy1 = cy + Math.sin(acc + ang) * ir;
+          const ix2 = cx + Math.cos(acc) * ir, iy2 = cy + Math.sin(acc) * ir;
+          const large = ang > Math.PI ? 1 : 0;
+          const d = `M${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} L${ix1},${iy1} A${ir},${ir} 0 ${large},0 ${ix2},${iy2} Z`;
+          acc += ang;
+          return `<path d="${d}" fill="${COLORS[i % COLORS.length]}" stroke="${light ? '#fff' : '#0f172a'}" stroke-width="3"/>`;
+        }).join('');
+        const legend = items.map((it, i) => {
+          const pct = Math.round((Math.max(0, it.value) / total) * 100);
+          const y = 95 + i * 52;
+          return `<rect x="560" y="${y - 16}" width="20" height="20" rx="6" fill="${COLORS[i % COLORS.length]}"/>
         <text x="594" y="${y}" fill="${txtColor}" font-size="22" font-weight="700">${esc(it.label)}</text>
         <text x="594" y="${y + 24}" fill="${mutedColor}" font-size="17" font-weight="700">${it.value}${esc(unit)} (${pct}%)</text>`;
-    }).join('');
-    return `<svg viewBox="0 0 1000 460">${slices}<text x="${cx}" y="${cy + 8}" text-anchor="middle" fill="${txtColor}" font-size="28" font-weight="900">${Math.round(total * 10) / 10}${esc(unit)}</text>${legend}</svg>`;
-  }
+        }).join('');
+        return `<svg viewBox="0 0 1000 460">${slices}<text x="${cx}" y="${cy + 8}" text-anchor="middle" fill="${txtColor}" font-size="28" font-weight="900">${Math.round(total * 10) / 10}${esc(unit)}</text>${legend}</svg>`;
+      }
 
-  if (type === 'radar') {
-    const cx = 500, cy = 240, R = 170, n = items.length;
-    const maxV = Math.max(100, ...items.map(i => i.value));
-    const webs = [0.25, 0.5, 0.75, 1].map(f => {
-      const pts = items.map((_, i) => {
-        const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-        return `${cx + Math.cos(a) * R * f},${cy + Math.sin(a) * R * f}`;
-      }).join(' ');
-      return `<polygon points="${pts}" fill="none" stroke="${gridColor}" stroke-width="1.5"/>`;
-    }).join('');
-    const axes = items.map((it, i) => {
-      const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-      const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
-      const lx = cx + Math.cos(a) * (R + 36), ly = cy + Math.sin(a) * (R + 28);
-      return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${gridColor}" stroke-width="1.5"/>
+      if (type === 'radar') {
+        const cx = 500, cy = 240, R = 170, n = items.length;
+        const maxV = Math.max(100, ...items.map(i => i.value));
+        const webs = [0.25, 0.5, 0.75, 1].map(f => {
+          const pts = items.map((_, i) => {
+            const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+            return `${cx + Math.cos(a) * R * f},${cy + Math.sin(a) * R * f}`;
+          }).join(' ');
+          return `<polygon points="${pts}" fill="none" stroke="${gridColor}" stroke-width="1.5"/>`;
+        }).join('');
+        const axes = items.map((it, i) => {
+          const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+          const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
+          const lx = cx + Math.cos(a) * (R + 36), ly = cy + Math.sin(a) * (R + 28);
+          return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${gridColor}" stroke-width="1.5"/>
         <text x="${lx}" y="${ly + 6}" text-anchor="middle" fill="${txtColor}" font-size="20" font-weight="800">${esc(it.label)} (${it.value}${esc(unit)})</text>`;
-    }).join('');
-    const polyPts = items.map((it, i) => {
-      const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-      const r = (Math.max(0, it.value) / maxV) * R;
-      return `${cx + Math.cos(a) * r},${cy + Math.sin(a) * r}`;
-    }).join(' ');
-    const primary = cfg?.primary_color || '#38bdf8';
-    return `<svg viewBox="0 0 1000 480">${webs}${axes}<polygon points="${polyPts}" fill="${primary}44" stroke="${primary}" stroke-width="4"/>${items.map((it, i) => {
-      const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-      const r = (Math.max(0, it.value) / maxV) * R;
-      return `<circle cx="${cx + Math.cos(a) * r}" cy="${cy + Math.sin(a) * r}" r="7" fill="${primary}"/>`;
-    }).join('')}</svg>`;
-  }
+        }).join('');
+        const polyPts = items.map((it, i) => {
+          const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+          const r = (Math.max(0, it.value) / maxV) * R;
+          return `${cx + Math.cos(a) * r},${cy + Math.sin(a) * r}`;
+        }).join(' ');
+        const primary = cfg?.primary_color || '#38bdf8';
+        return `<svg viewBox="0 0 1000 480">${webs}${axes}<polygon points="${polyPts}" fill="${primary}44" stroke="${primary}" stroke-width="4"/>${items.map((it, i) => {
+          const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+          const r = (Math.max(0, it.value) / maxV) * R;
+          return `<circle cx="${cx + Math.cos(a) * r}" cy="${cy + Math.sin(a) * r}" r="7" fill="${primary}"/>`;
+        }).join('')}</svg>`;
+      }
 
-  if (type === 'line') {
-    const maxV = Math.max(1, ...items.map(i => i.value)) * 1.15;
-    const left = 90, right = 940, top = 50, bottom = 380, w = right - left, h = bottom - top;
-    const pts = items.map((it, i) => {
-      const x = left + (items.length === 1 ? w / 2 : (i / (items.length - 1)) * w);
-      const y = bottom - (Math.max(0, it.value) / maxV) * h;
-      return { x, y, ...it };
-    });
-    const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
-    const areaD = `${pathD} L${pts[pts.length - 1].x},${bottom} L${pts[0].x},${bottom} Z`;
-    const primary = cfg?.primary_color || '#38bdf8';
-    return `<svg viewBox="0 0 1000 450">
+      if (type === 'line') {
+        const maxV = Math.max(1, ...items.map(i => i.value)) * 1.15;
+        const left = 90, right = 940, top = 50, bottom = 380, w = right - left, h = bottom - top;
+        const pts = items.map((it, i) => {
+          const x = left + (items.length === 1 ? w / 2 : (i / (items.length - 1)) * w);
+          const y = bottom - (Math.max(0, it.value) / maxV) * h;
+          return { x, y, ...it };
+        });
+        const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+        const areaD = `${pathD} L${pts[pts.length - 1].x},${bottom} L${pts[0].x},${bottom} Z`;
+        const primary = cfg?.primary_color || '#38bdf8';
+        return `<svg viewBox="0 0 1000 450">
       <line x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}" stroke="${gridColor}" stroke-width="2"/>
       <path d="${areaD}" fill="${primary}28"/>
       <path d="${pathD}" fill="none" stroke="${primary}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1048,1121 +1727,1169 @@ function renderChartSVG(spec, cfg) {
         <text x="${p.x}" y="${p.y - 16}" text-anchor="middle" fill="${txtColor}" font-size="20" font-weight="800">${p.value}${esc(unit)}</text>
         <text x="${p.x}" y="${bottom + 34}" text-anchor="middle" fill="${mutedColor}" font-size="18" font-weight="700">${esc(p.label)}</text>`).join('')}
     </svg>`;
-  }
+      }
 
-  // Default: bar chart
-  const maxV = Math.max(1, ...items.map(i => i.value)) * 1.18;
-  const left = 70, right = 950, top = 45, bottom = 370, w = right - left, h = bottom - top;
-  const slot = w / items.length;
-  const barW = Math.min(130, slot * 0.56);
-  return `<svg viewBox="0 0 1000 450">
+      // Default: bar chart
+      const maxV = Math.max(1, ...items.map(i => i.value)) * 1.18;
+      const left = 70, right = 950, top = 45, bottom = 370, w = right - left, h = bottom - top;
+      const slot = w / items.length;
+      const barW = Math.min(130, slot * 0.56);
+      return `<svg viewBox="0 0 1000 450">
     ${[0.25, 0.5, 0.75, 1].map(f => `<line x1="${left}" y1="${bottom - h * f}" x2="${right}" y2="${bottom - h * f}" stroke="${gridColor}" stroke-width="1.5"/>`).join('')}
     <line x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}" stroke="${mutedColor}" stroke-width="2"/>
     ${items.map((it, i) => {
-      const bh = (Math.max(0, it.value) / maxV) * h;
-      const x = left + i * slot + (slot - barW) / 2;
-      const y = bottom - bh;
-      const col = COLORS[i % COLORS.length];
-      return `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="12" fill="${col}"/>
+        const bh = (Math.max(0, it.value) / maxV) * h;
+        const x = left + i * slot + (slot - barW) / 2;
+        const y = bottom - bh;
+        const col = COLORS[i % COLORS.length];
+        return `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="12" fill="${col}"/>
         <text x="${x + barW / 2}" y="${y - 14}" text-anchor="middle" fill="${txtColor}" font-size="24" font-weight="900">${it.value}${esc(unit)}</text>
         <text x="${x + barW / 2}" y="${bottom + 34}" text-anchor="middle" fill="${mutedColor}" font-size="19" font-weight="700">${esc(it.label)}</text>`;
-    }).join('')}
+      }).join('')}
   </svg>`;
-}
-
-function isLightTheme() {
-  const t = state?.config?.bg_theme;
-  return t === 'CLEAN_LIGHT' || t === 'WARM_PAPER';
-}
-
-// ---------- 60FPS Canvas Renderers ----------
-function drawBackdrop(t) {
-  const light = isLightTheme();
-  const theme = state?.config?.bg_theme || 'DARK_NEBULA';
-
-  if (theme === 'TECH_GRID') {
-    ctx.strokeStyle = 'rgba(56,189,248,0.08)';
-    ctx.lineWidth = 1;
-    const step = 64;
-    const off = (t * 0.35) % step;
-    for (let x = 0; x < W; x += step) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-    }
-    for (let y = off; y < H; y += step) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    }
-  }
-
-  for (const s of stars) {
-    const a = s.a * (0.6 + 0.4 * Math.sin(t * s.sp + s.x * 10));
-    ctx.fillStyle = theme === 'WARM_PAPER'
-      ? `rgba(27,77,62,${a * 0.18})`
-      : (light ? `rgba(99,102,241,${a * 0.28})` : `rgba(186,230,253,${a})`);
-    ctx.beginPath();
-    ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function wrapBubbleText(text, maxWidth, font) {
-  ctx.font = font;
-  const s = String(text || '');
-  if (ctx.measureText(s).width <= maxWidth) return [s];
-  const mid = Math.ceil(s.length / 2);
-  let best = mid;
-  for (let i = 1; i < s.length - 1; i++) {
-    if (/[、，,。．\s/／・]/.test(s[i]) && Math.abs(i - mid) < Math.abs(best - mid)) best = i + 1;
-  }
-  const l1 = s.slice(0, best).trim();
-  const l2 = s.slice(best).trim();
-  return l2 ? [l1, l2] : [l1];
-}
-
-function drawBubbleMode() {
-  const arr = Array.from(bubbles.values());
-  if (arr.length === 0) return;
-  const light = isLightTheme();
-  const maxC = Math.max(1, ...arr.map(b => b.count));
-  const leader = arr.reduce((a, b) => (b.count > a.count ? b : a), arr[0]);
-  const baseR = Math.min(W, H) * 0.088;
-  const maxAdd = Math.min(W, H) * 0.135;
-  const ceilY = 175;
-  const floorY = H - 34;
-  const wallPad = 36;
-  const gravity = 0.44;
-
-  // Draw subtle gravity floor line
-  ctx.save();
-  ctx.strokeStyle = light ? 'rgba(15,23,42,0.12)' : 'rgba(148,163,184,0.16)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(wallPad, floorY);
-  ctx.lineTo(W - wallPad, floorY);
-  ctx.stroke();
-  ctx.restore();
-
-  for (const b of arr) {
-    b.targetR = baseR + Math.sqrt(b.count / maxC) * maxAdd;
-    b.r += (b.targetR - b.r) * 0.12;
-    b.pulse = (b.pulse || 0) * 0.91;
-    if (b.pulse < 0.02) b.pulse = 0;
-
-    // Gravity + gentle center pull + air damping
-    b.vy += gravity;
-    b.vx += (W / 2 - b.x) * 0.00042;
-    b.vx *= 0.985;
-    b.vy *= 0.992;
-    b.x += b.vx;
-    b.y += b.vy;
-
-    // Side walls
-    if (b.x - b.r < wallPad) {
-      b.x = wallPad + b.r;
-      b.vx = Math.abs(b.vx) * 0.72;
-    } else if (b.x + b.r > W - wallPad) {
-      b.x = W - wallPad - b.r;
-      b.vx = -Math.abs(b.vx) * 0.72;
     }
 
-    // Ceiling
-    if (b.y - b.r < ceilY) {
-      b.y = ceilY + b.r;
-      b.vy = Math.abs(b.vy) * 0.55;
+    function isLightTheme() {
+      const t = state?.config?.bg_theme;
+      return t === 'CLEAN_LIGHT' || t === 'WARM_PAPER';
     }
 
-    // Gravity floor bounce
-    if (b.y + b.r >= floorY) {
-      b.y = floorY - b.r;
-      if (b.vy > 0) {
-        b.vy = b.vy > 1.2 ? -b.vy * 0.62 : 0;
+    // ---------- 60FPS Canvas Renderers ----------
+    function drawBackdrop(t) {
+      const light = isLightTheme();
+      const theme = state?.config?.bg_theme || 'DARK_NEBULA';
+
+      if (theme === 'TECH_GRID') {
+        ctx.strokeStyle = 'rgba(56,189,248,0.08)';
+        ctx.lineWidth = 1;
+        const step = 64;
+        const off = (t * 0.35) % step;
+        for (let x = 0; x < W; x += step) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = off; y < H; y += step) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
       }
-      b.vx *= 0.93;
+
+      for (const s of stars) {
+        const a = s.a * (0.6 + 0.4 * Math.sin(t * s.sp + s.x * 10));
+        ctx.fillStyle = theme === 'WARM_PAPER'
+          ? `rgba(27,77,62,${a * 0.18})`
+          : (light ? `rgba(99,102,241,${a * 0.28})` : `rgba(186,230,253,${a})`);
+        ctx.beginPath();
+        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-  }
 
-  // Elastic bubble-to-bubble collisions
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < arr.length; i++) {
-      for (let j = i + 1; j < arr.length; j++) {
-        const a = arr[i], b = arr[j];
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 0.001;
-        const minDist = a.r + b.r + 14;
-        if (dist < minDist) {
-          const nx = dx / dist, ny = dy / dist;
-          const overlap = (minDist - dist) * 0.5;
-          a.x -= nx * overlap; a.y -= ny * overlap;
-          b.x += nx * overlap; b.y += ny * overlap;
+    function wrapBubbleText(text, maxWidth, font) {
+      ctx.font = font;
+      const s = String(text || '');
+      if (ctx.measureText(s).width <= maxWidth) return [s];
+      const mid = Math.ceil(s.length / 2);
+      let best = mid;
+      for (let i = 1; i < s.length - 1; i++) {
+        if (/[、，,。．\s/／・]/.test(s[i]) && Math.abs(i - mid) < Math.abs(best - mid)) best = i + 1;
+      }
+      const l1 = s.slice(0, best).trim();
+      const l2 = s.slice(best).trim();
+      return l2 ? [l1, l2] : [l1];
+    }
 
-          const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
-          const velAlongNormal = rvx * nx + rvy * ny;
-          if (velAlongNormal < 0) {
-            const restitution = 0.72;
-            const impulse = -(1 + restitution) * velAlongNormal * 0.5;
-            a.vx -= impulse * nx; a.vy -= impulse * ny;
-            b.vx += impulse * nx; b.vy += impulse * ny;
+    function drawBubbleMode() {
+      const arr = Array.from(bubbles.values());
+      if (arr.length === 0) return;
+      const light = isLightTheme();
+      const maxC = Math.max(1, ...arr.map(b => b.count));
+      const leader = arr.reduce((a, b) => (b.count > a.count ? b : a), arr[0]);
+      const baseR = Math.min(W, H) * 0.088;
+      const maxAdd = Math.min(W, H) * 0.135;
+      const ceilY = 175;
+      const floorY = H - 34;
+      const wallPad = 36;
+      const gravity = 0.44;
+
+      // Draw subtle gravity floor line
+      ctx.save();
+      ctx.strokeStyle = light ? 'rgba(15,23,42,0.12)' : 'rgba(148,163,184,0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wallPad, floorY);
+      ctx.lineTo(W - wallPad, floorY);
+      ctx.stroke();
+      ctx.restore();
+
+      for (const b of arr) {
+        b.targetR = baseR + Math.sqrt(b.count / maxC) * maxAdd;
+        b.r += (b.targetR - b.r) * 0.12;
+        b.pulse = (b.pulse || 0) * 0.91;
+        if (b.pulse < 0.02) b.pulse = 0;
+
+        // Gravity + gentle center pull + air damping
+        b.vy += gravity;
+        b.vx += (W / 2 - b.x) * 0.00042;
+        b.vx *= 0.985;
+        b.vy *= 0.992;
+        b.x += b.vx;
+        b.y += b.vy;
+
+        // Side walls
+        if (b.x - b.r < wallPad) {
+          b.x = wallPad + b.r;
+          b.vx = Math.abs(b.vx) * 0.72;
+        } else if (b.x + b.r > W - wallPad) {
+          b.x = W - wallPad - b.r;
+          b.vx = -Math.abs(b.vx) * 0.72;
+        }
+
+        // Ceiling
+        if (b.y - b.r < ceilY) {
+          b.y = ceilY + b.r;
+          b.vy = Math.abs(b.vy) * 0.55;
+        }
+
+        // Gravity floor bounce
+        if (b.y + b.r >= floorY) {
+          b.y = floorY - b.r;
+          if (b.vy > 0) {
+            b.vy = b.vy > 1.2 ? -b.vy * 0.62 : 0;
+          }
+          b.vx *= 0.93;
+        }
+      }
+
+      // Elastic bubble-to-bubble collisions
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < arr.length; i++) {
+          for (let j = i + 1; j < arr.length; j++) {
+            const a = arr[i], b = arr[j];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy) || 0.001;
+            const minDist = a.r + b.r + 14;
+            if (dist < minDist) {
+              const nx = dx / dist, ny = dy / dist;
+              const overlap = (minDist - dist) * 0.5;
+              a.x -= nx * overlap; a.y -= ny * overlap;
+              b.x += nx * overlap; b.y += ny * overlap;
+
+              const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+              const velAlongNormal = rvx * nx + rvy * ny;
+              if (velAlongNormal < 0) {
+                const restitution = 0.72;
+                const impulse = -(1 + restitution) * velAlongNormal * 0.5;
+                a.vx -= impulse * nx; a.vy -= impulse * ny;
+                b.vx += impulse * nx; b.vy += impulse * ny;
+              }
+            }
           }
         }
       }
+
+      for (const b of arr) {
+        const isLeader = leader.count > 0 && b === leader;
+        const drawR = b.r * (1 + (b.pulse || 0) * 0.11);
+
+        // Expanding shockwave ring on new vote
+        if ((b.pulse || 0) > 0.08) {
+          ctx.save();
+          ctx.globalAlpha = b.pulse * 0.65;
+          ctx.strokeStyle = isLeader ? '#fbbf24' : b.color;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, drawR + (1 - b.pulse) * 44, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.shadowColor = isLeader ? '#f59e0b' : (light ? 'rgba(15,23,42,0.22)' : b.color);
+        ctx.shadowBlur = isLeader ? 34 : 20;
+        const grad = ctx.createRadialGradient(b.x - drawR * 0.28, b.y - drawR * 0.28, drawR * 0.08, b.x, b.y, drawR);
+        grad.addColorStop(0, b.color + 'eb');
+        grad.addColorStop(0.65, b.color + 'f5');
+        grad.addColorStop(1, b.color);
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2); ctx.fill();
+
+        // Subtle top specular highlight without washing out text area
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.beginPath();
+        ctx.ellipse(b.x - drawR * 0.26, b.y - drawR * 0.48, drawR * 0.34, drawR * 0.16, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.lineWidth = isLeader ? 5 : 2.5;
+        ctx.strokeStyle = isLeader ? '#fbbf24' : (light ? 'rgba(15,23,42,0.2)' : 'rgba(255,255,255,0.45)');
+        ctx.beginPath(); ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+
+        // High-contrast wrapped label + vote count
+        const labelSize = Math.max(16, Math.round(drawR * 0.185));
+        const labelFont = `800 ${labelSize}px "Noto Sans TC",sans-serif`;
+        const lines = wrapBubbleText(b.label, drawR * 1.62, labelFont);
+        const countSize = Math.max(19, Math.round(drawR * 0.24));
+        const countFont = `900 ${countSize}px "Noto Sans TC",sans-serif`;
+
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+
+        const lineGap = labelSize * 1.22;
+        const startY = lines.length > 1 ? (b.y - lineGap * 0.65) : (b.y - 6);
+        ctx.font = labelFont;
+        lines.forEach((ln, idx) => {
+          const ly = startY + idx * lineGap;
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = 'rgba(15,23,42,0.78)';
+          ctx.strokeText(ln, b.x, ly, drawR * 1.68);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(ln, b.x, ly, drawR * 1.68);
+        });
+
+        const countY = lines.length > 1 ? (startY + lines.length * lineGap + countSize * 0.55) : (b.y + Math.max(24, drawR * 0.29));
+        ctx.font = countFont;
+        ctx.lineWidth = 5.5;
+        ctx.strokeStyle = 'rgba(15,23,42,0.82)';
+        ctx.strokeText(`${b.count} 票`, b.x, countY);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(`${b.count} 票`, b.x, countY);
+
+        if (isLeader) {
+          ctx.font = '800 18px "Noto Sans TC",sans-serif';
+          ctx.lineWidth = light ? 4 : 5;
+          ctx.strokeStyle = light ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.85)';
+          const badgeY = Math.max(ceilY + 18, b.y - drawR - 14);
+          ctx.strokeText('👑 最受關注首選', b.x, badgeY);
+          ctx.fillStyle = light ? '#b45309' : '#fde047';
+          ctx.fillText('👑 最受關注首選', b.x, badgeY);
+        }
+        ctx.restore();
+      }
     }
-  }
 
-  for (const b of arr) {
-    const isLeader = leader.count > 0 && b === leader;
-    const drawR = b.r * (1 + (b.pulse || 0) * 0.11);
+    function drawSpectrumMode(s) {
+      const light = isLightTheme();
+      const k1 = s.options?.[0]?.key || 'opt_1';
+      const k2 = s.options?.[1]?.key || 'opt_2';
+      const leftCount = s.stats?.counts?.[k1] || 0;
+      const rightCount = s.stats?.counts?.[k2] || 0;
+      const totalVotes = s.stats?.totalVotes || (leftCount + rightCount);
 
-    // Expanding shockwave ring on new vote
-    if ((b.pulse || 0) > 0.08) {
+      spectrumLeftLerp += (leftCount - spectrumLeftLerp) * 0.1;
+      spectrumRightLerp += (rightCount - spectrumRightLerp) * 0.1;
+
+      // Tilt follows whichever side has more votes/weight (left heavy -> counter-clockwise -, right heavy -> clockwise +)
+      const avg = s.stats?.avgSpectrum ?? 50;
+      spectrumAvgLerp += (avg - spectrumAvgLerp) * 0.08;
+      const countBias = (leftCount + rightCount) > 0
+        ? (rightCount - leftCount) / Math.max(4, leftCount + rightCount)
+        : 0;
+      const avgBias = (spectrumAvgLerp - 50) / 50;
+      const targetTilt = Math.max(-0.26, Math.min(0.26, (avgBias * 0.55 + countBias * 0.45) * 0.27));
+
+      // Spring-damper physical oscillation for beam
+      const springForce = (targetTilt - spectrumTilt) * 0.085;
+      spectrumTiltVel = (spectrumTiltVel + springForce) * 0.85;
+      spectrumTilt += spectrumTiltVel;
+
+      const cx = W / 2;
+      const pivotY = H * 0.44;
+      const armHalf = Math.min(W * 0.28, 350);
+      const hangLen = Math.min(H * 0.23, 175);
+      const panW = Math.min(220, armHalf * 0.68);
+      const baseTopY = Math.min(H - 58, pivotY + hangLen + 115);
+
+      const leftLabel = s.options?.[0]?.label || '左端';
+      const rightLabel = s.options?.[1]?.label || '右端';
+      const leftPct = (leftCount + rightCount) > 0
+        ? Math.round((leftCount / (leftCount + rightCount)) * 100)
+        : Math.round(100 - spectrumAvgLerp);
+      const rightPct = 100 - leftPct;
+
+      const brassDark = light ? '#78350f' : '#92400e';
+      const brassMid = light ? '#b45309' : '#d97706';
+      const brassBright = light ? '#d97706' : '#fbbf24';
+
+      // 1. Center Pillar & Stepped Base
       ctx.save();
-      ctx.globalAlpha = b.pulse * 0.65;
-      ctx.strokeStyle = isLeader ? '#fbbf24' : b.color;
-      ctx.lineWidth = 4;
+      const baseGrad = ctx.createLinearGradient(cx - 120, baseTopY, cx + 120, baseTopY);
+      baseGrad.addColorStop(0, brassDark);
+      baseGrad.addColorStop(0.5, brassBright);
+      baseGrad.addColorStop(1, brassDark);
+      ctx.fillStyle = baseGrad;
+      ctx.beginPath(); ctx.roundRect(cx - 110, baseTopY, 220, 18, 9); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(cx - 64, baseTopY - 14, 128, 16, 8); ctx.fill();
+
+      const colGrad = ctx.createLinearGradient(cx - 12, pivotY, cx + 12, pivotY);
+      colGrad.addColorStop(0, brassDark);
+      colGrad.addColorStop(0.45, brassBright);
+      colGrad.addColorStop(1, brassDark);
+      ctx.fillStyle = colGrad;
+      ctx.beginPath(); ctx.roundRect(cx - 11, pivotY - 10, 22, baseTopY - pivotY, 10); ctx.fill();
+
+      // Graduated equilibrium arc below pivot
+      ctx.strokeStyle = light ? 'rgba(120,53,15,0.28)' : 'rgba(251,191,36,0.32)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, drawR + (1 - b.pulse) * 44, 0, Math.PI * 2);
+      ctx.arc(cx, pivotY, 64, Math.PI * 0.25, Math.PI * 0.75);
       ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, pivotY + 58); ctx.lineTo(cx, pivotY + 72);
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. Equal-Arm Beam + Pointer Needle
+      ctx.save();
+      ctx.translate(cx, pivotY);
+      ctx.rotate(spectrumTilt);
+      ctx.shadowColor = light ? 'rgba(120,53,15,0.22)' : 'rgba(251,191,36,0.35)';
+      ctx.shadowBlur = 16;
+
+      const beamGrad = ctx.createLinearGradient(-armHalf, 0, armHalf, 0);
+      beamGrad.addColorStop(0, '#0ea5e9');
+      beamGrad.addColorStop(0.28, brassMid);
+      beamGrad.addColorStop(0.5, brassBright);
+      beamGrad.addColorStop(0.72, brassMid);
+      beamGrad.addColorStop(1, '#ec4899');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(-armHalf - 10, -5);
+      ctx.lineTo(0, -13);
+      ctx.lineTo(armHalf + 10, -5);
+      ctx.lineTo(armHalf + 10, 5);
+      ctx.lineTo(0, 11);
+      ctx.lineTo(-armHalf - 10, 5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Equilibrium pointer needle attached to beam
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = brassBright;
+      ctx.beginPath();
+      ctx.moveTo(-5, 6); ctx.lineTo(5, 6); ctx.lineTo(0, 62);
+      ctx.closePath(); ctx.fill();
+
+      // Center pivot jewel & end finials
+      ctx.fillStyle = light ? '#fffbeb' : '#1e293b';
+      ctx.strokeStyle = brassBright;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-armHalf, 0, 8, 0, Math.PI * 2); ctx.fillStyle = '#0ea5e9'; ctx.fill();
+      ctx.beginPath(); ctx.arc(armHalf, 0, 8, 0, Math.PI * 2); ctx.fillStyle = '#ec4899'; ctx.fill();
+      ctx.restore();
+
+      // World hook coordinates at both ends of equal arms
+      const cosT = Math.cos(spectrumTilt), sinT = Math.sin(spectrumTilt);
+      const leftHookX = cx - cosT * armHalf;
+      const leftHookY = pivotY - sinT * armHalf;
+      const rightHookX = cx + cosT * armHalf;
+      const rightHookY = pivotY + sinT * armHalf;
+
+      const maxSide = Math.max(4, leftCount, rightCount);
+      const leftPileH = spectrumLeftLerp > 0.05 ? Math.min(76, 12 + Math.sqrt(spectrumLeftLerp / maxSide) * 64) : 0;
+      const rightPileH = spectrumRightLerp > 0.05 ? Math.min(76, 12 + Math.sqrt(spectrumRightLerp / maxSide) * 64) : 0;
+
+      const drawPanAndPile = (hx, hy, pileH, sideColor, lightColor, darkColor, voteCnt) => {
+        const panY = hy + hangLen;
+        // Suspension chains hang straight down vertically under gravity
+        ctx.save();
+        ctx.strokeStyle = light ? 'rgba(120,53,15,0.55)' : 'rgba(251,191,36,0.58)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy + 6); ctx.lineTo(hx - panW * 0.44, panY);
+        ctx.moveTo(hx, hy + 6); ctx.lineTo(hx + panW * 0.44, panY);
+        ctx.moveTo(hx, hy + 6); ctx.lineTo(hx, panY - 6);
+        ctx.stroke();
+
+        // Sand mound inside pan
+        if (pileH > 0.5) {
+          const moundW = panW * 0.42;
+          const sg = ctx.createLinearGradient(hx, panY - pileH, hx, panY + 4);
+          sg.addColorStop(0, lightColor);
+          sg.addColorStop(0.55, sideColor);
+          sg.addColorStop(1, darkColor);
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.moveTo(hx - moundW, panY);
+          ctx.quadraticCurveTo(hx - moundW * 0.45, panY - pileH * 0.45, hx, panY - pileH);
+          ctx.quadraticCurveTo(hx + moundW * 0.45, panY - pileH * 0.45, hx + moundW, panY);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle sand grain sparkle dots on the mound
+          ctx.fillStyle = 'rgba(255,255,255,0.42)';
+          for (let g = 0; g < Math.min(18, Math.ceil(pileH / 4)); g++) {
+            const gx = hx + Math.sin(g * 12.7) * moundW * 0.52 * (1 - g / 24);
+            const gy = panY - 5 - ((g * 17) % Math.max(6, pileH * 0.72));
+            ctx.fillRect(gx, gy, 2.2, 2.2);
+          }
+        }
+
+        // Weighing pan bowl
+        const pg = ctx.createLinearGradient(hx - panW / 2, panY, hx + panW / 2, panY);
+        pg.addColorStop(0, brassDark);
+        pg.addColorStop(0.5, brassBright);
+        pg.addColorStop(1, brassDark);
+        ctx.fillStyle = pg;
+        ctx.strokeStyle = sideColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(hx - panW / 2, panY);
+        ctx.lineTo(hx + panW / 2, panY);
+        ctx.quadraticCurveTo(hx + panW * 0.4, panY + 24, hx, panY + 24);
+        ctx.quadraticCurveTo(hx - panW * 0.4, panY + 24, hx - panW / 2, panY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Vote count pill directly under pan
+        ctx.textAlign = 'center';
+        ctx.fillStyle = sideColor;
+        ctx.font = '900 22px "Noto Sans TC",sans-serif';
+        ctx.fillText(`${voteCnt} 票`, hx, panY + 52);
+        ctx.restore();
+        return panY;
+      };
+
+      const leftPanY = drawPanAndPile(leftHookX, leftHookY, leftPileH, '#0ea5e9', '#bae6fd', '#0369a1', leftCount);
+      const rightPanY = drawPanAndPile(rightHookX, rightHookY, rightPileH, '#ec4899', '#fbcfe8', '#9d174d', rightCount);
+
+      // 3. Falling Sand Particles raining onto Left / Right Pans
+      for (let i = spectrumSand.length - 1; i >= 0; i--) {
+        const p = spectrumSand[i];
+        if (p.delay > 0) { p.delay--; continue; }
+        p.vy += 0.36;
+        p.y += p.vy;
+        p.ox += p.vx;
+        const isLeft = p.side === 'left';
+        const targetX = (isLeft ? leftHookX : rightHookX) + p.ox;
+        const surfaceY = (isLeft ? leftPanY - leftPileH * 0.65 : rightPanY - rightPileH * 0.65);
+
+        ctx.fillStyle = isLeft
+          ? (p.shade > 0.45 ? '#38bdf8' : '#e0f2fe')
+          : (p.shade > 0.45 ? '#f472b6' : '#fce7f3');
+        ctx.beginPath();
+        ctx.arc(targetX, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (p.y >= surfaceY) {
+          spectrumTiltVel += isLeft ? -0.00055 : 0.00055;
+          spectrumSand.splice(i, 1);
+        }
+      }
+
+      // 4. Side Percentages & Wrapped Labels
+      const labelTopY = Math.max(198, pivotY - 125);
+      const maxTextW = Math.max(200, armHalf * 0.92);
+      ctx.save();
+      ctx.textAlign = 'left';
+      const lxText = Math.max(48, cx - armHalf - panW * 0.35);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.font = '900 46px "Noto Sans TC",sans-serif';
+      ctx.fillText(`${leftPct}%`, lxText, labelTopY);
+      ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
+      const lFont = '700 22px "Noto Sans TC",sans-serif';
+      wrapBubbleText(leftLabel, maxTextW, lFont).forEach((ln, idx) => {
+        ctx.fillText(ln, lxText, labelTopY + 34 + idx * 28, maxTextW);
+      });
+
+      ctx.textAlign = 'right';
+      const rxText = Math.min(W - 48, cx + armHalf + panW * 0.35);
+      ctx.fillStyle = '#ec4899';
+      ctx.font = '900 46px "Noto Sans TC",sans-serif';
+      ctx.fillText(`${rightPct}%`, rxText, labelTopY);
+      ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
+      wrapBubbleText(rightLabel, maxTextW, lFont).forEach((ln, idx) => {
+        ctx.fillText(ln, rxText, labelTopY + 34 + idx * 28, maxTextW);
+      });
+
+      // Equilibrium status footer below base
+      ctx.textAlign = 'center';
+      ctx.fillStyle = light ? '#475569' : '#cbd5e1';
+      ctx.font = '700 18px "Noto Sans TC",sans-serif';
+      const diff = leftCount - rightCount;
+      const statusTxt = totalVotes === 0
+        ? '等待投票落沙中…'
+        : (Math.abs(diff) <= 0 && Math.abs(avg - 50) < 2
+          ? `⚖️ 兩側目前勢均力敵（共 ${totalVotes} 票）`
+          : (leftCount > rightCount || (leftCount === rightCount && avg < 50)
+            ? `⚖️ 左盤較重傾斜（共 ${totalVotes} 票）`
+            : `⚖️ 右盤較重傾斜（共 ${totalVotes} 票）`));
+      ctx.fillText(statusTxt, cx, Math.min(H - 18, baseTopY + 46));
       ctx.restore();
     }
 
-    ctx.save();
-    ctx.shadowColor = isLeader ? '#f59e0b' : (light ? 'rgba(15,23,42,0.22)' : b.color);
-    ctx.shadowBlur = isLeader ? 34 : 20;
-    const grad = ctx.createRadialGradient(b.x - drawR * 0.28, b.y - drawR * 0.28, drawR * 0.08, b.x, b.y, drawR);
-    grad.addColorStop(0, b.color + 'eb');
-    grad.addColorStop(0.65, b.color + 'f5');
-    grad.addColorStop(1, b.color);
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2); ctx.fill();
+    function drawMythMode(s, t) {
+      const light = isLightTheme();
+      const cx = W / 2, cy = H * 0.59;
+      const total = s.stats?.totalVotes || 0;
 
-    // Subtle top specular highlight without washing out text area
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(b.x - drawR * 0.26, b.y - drawR * 0.48, drawR * 0.34, drawR * 0.16, -0.35, 0, Math.PI * 2);
-    ctx.fill();
+      if (s.phase !== 'REVEALED') {
+        const pulse = 1 + 0.04 * Math.sin(t * 0.08);
+        ctx.save();
+        ctx.strokeStyle = s.phase === 'READY' ? '#94a3b8' : (s.phase === 'LOCKED' ? '#f59e0b' : (s.config?.primary_color || '#6366f1'));
+        ctx.lineWidth = 10;
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.shadowBlur = 28;
+        ctx.beginPath(); ctx.arc(cx, cy, 145 * pulse, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
 
-    ctx.lineWidth = isLeader ? 5 : 2.5;
-    ctx.strokeStyle = isLeader ? '#fbbf24' : (light ? 'rgba(15,23,42,0.2)' : 'rgba(255,255,255,0.45)');
-    ctx.beginPath(); ctx.arc(b.x, b.y, drawR, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = light ? '#0f172a' : '#ffffff';
+        ctx.font = '900 72px "Noto Sans TC",sans-serif';
+        ctx.fillText(String(total), cx, cy + 14);
+        ctx.fillStyle = light ? '#475569' : '#94a3b8';
+        ctx.font = '700 22px "Noto Sans TC",sans-serif';
+        const msg = s.phase === 'READY' ? '準備就緒，按簡報筆下一頁開始作答' : (s.phase === 'LOCKED' ? '已截止作答，再按一次揭曉真相' : '人已作答（即時分佈保密中）');
+        ctx.fillText(msg, cx, cy + 58);
+        return;
+      }
 
-    // High-contrast wrapped label + vote count
-    const labelSize = Math.max(16, Math.round(drawR * 0.185));
-    const labelFont = `800 ${labelSize}px "Noto Sans TC",sans-serif`;
-    const lines = wrapBubbleText(b.label, drawR * 1.62, labelFont);
-    const countSize = Math.max(19, Math.round(drawR * 0.24));
-    const countFont = `900 ${countSize}px "Noto Sans TC",sans-serif`;
+      const correctKey = s.correctOpt;
+      const correctCount = s.stats?.counts?.[correctKey] || 0;
+      const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+      const ringX = W * 0.27, ringY = H * 0.58, R = 132;
 
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.lineJoin = 'round';
-    ctx.miterLimit = 2;
+      ctx.lineWidth = 28;
+      ctx.strokeStyle = 'rgba(239,68,68,.32)';
+      ctx.beginPath(); ctx.arc(ringX, ringY, R, 0, Math.PI * 2); ctx.stroke();
 
-    const lineGap = labelSize * 1.22;
-    const startY = lines.length > 1 ? (b.y - lineGap * 0.65) : (b.y - 6);
-    ctx.font = labelFont;
-    lines.forEach((ln, idx) => {
-      const ly = startY + idx * lineGap;
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(15,23,42,0.78)';
-      ctx.strokeText(ln, b.x, ly, drawR * 1.68);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(ln, b.x, ly, drawR * 1.68);
-    });
-
-    const countY = lines.length > 1 ? (startY + lines.length * lineGap + countSize * 0.55) : (b.y + Math.max(24, drawR * 0.29));
-    ctx.font = countFont;
-    ctx.lineWidth = 5.5;
-    ctx.strokeStyle = 'rgba(15,23,42,0.82)';
-    ctx.strokeText(`${b.count} 票`, b.x, countY);
-    ctx.fillStyle = '#fef08a';
-    ctx.fillText(`${b.count} 票`, b.x, countY);
-
-    if (isLeader) {
-      ctx.font = '800 18px "Noto Sans TC",sans-serif';
-      ctx.lineWidth = light ? 4 : 5;
-      ctx.strokeStyle = light ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.85)';
-      const badgeY = Math.max(ceilY + 18, b.y - drawR - 14);
-      ctx.strokeText('👑 最受關注首選', b.x, badgeY);
-      ctx.fillStyle = light ? '#b45309' : '#fde047';
-      ctx.fillText('👑 最受關注首選', b.x, badgeY);
-    }
-    ctx.restore();
-  }
-}
-
-function drawSpectrumMode(s) {
-  const light = isLightTheme();
-  const k1 = s.options?.[0]?.key || 'opt_1';
-  const k2 = s.options?.[1]?.key || 'opt_2';
-  const leftCount = s.stats?.counts?.[k1] || 0;
-  const rightCount = s.stats?.counts?.[k2] || 0;
-  const totalVotes = s.stats?.totalVotes || (leftCount + rightCount);
-
-  spectrumLeftLerp += (leftCount - spectrumLeftLerp) * 0.1;
-  spectrumRightLerp += (rightCount - spectrumRightLerp) * 0.1;
-
-  // Tilt follows whichever side has more votes/weight (left heavy -> counter-clockwise -, right heavy -> clockwise +)
-  const avg = s.stats?.avgSpectrum ?? 50;
-  spectrumAvgLerp += (avg - spectrumAvgLerp) * 0.08;
-  const countBias = (leftCount + rightCount) > 0
-    ? (rightCount - leftCount) / Math.max(4, leftCount + rightCount)
-    : 0;
-  const avgBias = (spectrumAvgLerp - 50) / 50;
-  const targetTilt = Math.max(-0.26, Math.min(0.26, (avgBias * 0.55 + countBias * 0.45) * 0.27));
-
-  // Spring-damper physical oscillation for beam
-  const springForce = (targetTilt - spectrumTilt) * 0.085;
-  spectrumTiltVel = (spectrumTiltVel + springForce) * 0.85;
-  spectrumTilt += spectrumTiltVel;
-
-  const cx = W / 2;
-  const pivotY = H * 0.44;
-  const armHalf = Math.min(W * 0.28, 350);
-  const hangLen = Math.min(H * 0.23, 175);
-  const panW = Math.min(220, armHalf * 0.68);
-  const baseTopY = Math.min(H - 58, pivotY + hangLen + 115);
-
-  const leftLabel = s.options?.[0]?.label || '左端';
-  const rightLabel = s.options?.[1]?.label || '右端';
-  const leftPct = (leftCount + rightCount) > 0
-    ? Math.round((leftCount / (leftCount + rightCount)) * 100)
-    : Math.round(100 - spectrumAvgLerp);
-  const rightPct = 100 - leftPct;
-
-  const brassDark = light ? '#78350f' : '#92400e';
-  const brassMid = light ? '#b45309' : '#d97706';
-  const brassBright = light ? '#d97706' : '#fbbf24';
-
-  // 1. Center Pillar & Stepped Base
-  ctx.save();
-  const baseGrad = ctx.createLinearGradient(cx - 120, baseTopY, cx + 120, baseTopY);
-  baseGrad.addColorStop(0, brassDark);
-  baseGrad.addColorStop(0.5, brassBright);
-  baseGrad.addColorStop(1, brassDark);
-  ctx.fillStyle = baseGrad;
-  ctx.beginPath(); ctx.roundRect(cx - 110, baseTopY, 220, 18, 9); ctx.fill();
-  ctx.beginPath(); ctx.roundRect(cx - 64, baseTopY - 14, 128, 16, 8); ctx.fill();
-
-  const colGrad = ctx.createLinearGradient(cx - 12, pivotY, cx + 12, pivotY);
-  colGrad.addColorStop(0, brassDark);
-  colGrad.addColorStop(0.45, brassBright);
-  colGrad.addColorStop(1, brassDark);
-  ctx.fillStyle = colGrad;
-  ctx.beginPath(); ctx.roundRect(cx - 11, pivotY - 10, 22, baseTopY - pivotY, 10); ctx.fill();
-
-  // Graduated equilibrium arc below pivot
-  ctx.strokeStyle = light ? 'rgba(120,53,15,0.28)' : 'rgba(251,191,36,0.32)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, pivotY, 64, Math.PI * 0.25, Math.PI * 0.75);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx, pivotY + 58); ctx.lineTo(cx, pivotY + 72);
-  ctx.stroke();
-  ctx.restore();
-
-  // 2. Equal-Arm Beam + Pointer Needle
-  ctx.save();
-  ctx.translate(cx, pivotY);
-  ctx.rotate(spectrumTilt);
-  ctx.shadowColor = light ? 'rgba(120,53,15,0.22)' : 'rgba(251,191,36,0.35)';
-  ctx.shadowBlur = 16;
-
-  const beamGrad = ctx.createLinearGradient(-armHalf, 0, armHalf, 0);
-  beamGrad.addColorStop(0, '#0ea5e9');
-  beamGrad.addColorStop(0.28, brassMid);
-  beamGrad.addColorStop(0.5, brassBright);
-  beamGrad.addColorStop(0.72, brassMid);
-  beamGrad.addColorStop(1, '#ec4899');
-  ctx.fillStyle = beamGrad;
-  ctx.beginPath();
-  ctx.moveTo(-armHalf - 10, -5);
-  ctx.lineTo(0, -13);
-  ctx.lineTo(armHalf + 10, -5);
-  ctx.lineTo(armHalf + 10, 5);
-  ctx.lineTo(0, 11);
-  ctx.lineTo(-armHalf - 10, 5);
-  ctx.closePath();
-  ctx.fill();
-
-  // Equilibrium pointer needle attached to beam
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = brassBright;
-  ctx.beginPath();
-  ctx.moveTo(-5, 6); ctx.lineTo(5, 6); ctx.lineTo(0, 62);
-  ctx.closePath(); ctx.fill();
-
-  // Center pivot jewel & end finials
-  ctx.fillStyle = light ? '#fffbeb' : '#1e293b';
-  ctx.strokeStyle = brassBright;
-  ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(-armHalf, 0, 8, 0, Math.PI * 2); ctx.fillStyle = '#0ea5e9'; ctx.fill();
-  ctx.beginPath(); ctx.arc(armHalf, 0, 8, 0, Math.PI * 2); ctx.fillStyle = '#ec4899'; ctx.fill();
-  ctx.restore();
-
-  // World hook coordinates at both ends of equal arms
-  const cosT = Math.cos(spectrumTilt), sinT = Math.sin(spectrumTilt);
-  const leftHookX = cx - cosT * armHalf;
-  const leftHookY = pivotY - sinT * armHalf;
-  const rightHookX = cx + cosT * armHalf;
-  const rightHookY = pivotY + sinT * armHalf;
-
-  const maxSide = Math.max(4, leftCount, rightCount);
-  const leftPileH = spectrumLeftLerp > 0.05 ? Math.min(76, 12 + Math.sqrt(spectrumLeftLerp / maxSide) * 64) : 0;
-  const rightPileH = spectrumRightLerp > 0.05 ? Math.min(76, 12 + Math.sqrt(spectrumRightLerp / maxSide) * 64) : 0;
-
-  const drawPanAndPile = (hx, hy, pileH, sideColor, lightColor, darkColor, voteCnt) => {
-    const panY = hy + hangLen;
-    // Suspension chains hang straight down vertically under gravity
-    ctx.save();
-    ctx.strokeStyle = light ? 'rgba(120,53,15,0.55)' : 'rgba(251,191,36,0.58)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(hx, hy + 6); ctx.lineTo(hx - panW * 0.44, panY);
-    ctx.moveTo(hx, hy + 6); ctx.lineTo(hx + panW * 0.44, panY);
-    ctx.moveTo(hx, hy + 6); ctx.lineTo(hx, panY - 6);
-    ctx.stroke();
-
-    // Sand mound inside pan
-    if (pileH > 0.5) {
-      const moundW = panW * 0.42;
-      const sg = ctx.createLinearGradient(hx, panY - pileH, hx, panY + 4);
-      sg.addColorStop(0, lightColor);
-      sg.addColorStop(0.55, sideColor);
-      sg.addColorStop(1, darkColor);
-      ctx.fillStyle = sg;
+      ctx.strokeStyle = '#22c55e';
       ctx.beginPath();
-      ctx.moveTo(hx - moundW, panY);
-      ctx.quadraticCurveTo(hx - moundW * 0.45, panY - pileH * 0.45, hx, panY - pileH);
-      ctx.quadraticCurveTo(hx + moundW * 0.45, panY - pileH * 0.45, hx + moundW, panY);
-      ctx.closePath();
-      ctx.fill();
+      ctx.arc(ringX, ringY, R, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pct) / 100);
+      ctx.stroke();
 
-      // Subtle sand grain sparkle dots on the mound
-      ctx.fillStyle = 'rgba(255,255,255,0.42)';
-      for (let g = 0; g < Math.min(18, Math.ceil(pileH / 4)); g++) {
-        const gx = hx + Math.sin(g * 12.7) * moundW * 0.52 * (1 - g / 24);
-        const gy = panY - 5 - ((g * 17) % Math.max(6, pileH * 0.72));
-        ctx.fillRect(gx, gy, 2.2, 2.2);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#16a34a';
+      ctx.font = '900 56px "Noto Sans TC",sans-serif';
+      ctx.fillText(`${pct}%`, ringX, ringY + 14);
+      ctx.fillStyle = light ? '#475569' : '#cbd5e1';
+      ctx.font = '700 20px "Noto Sans TC",sans-serif';
+      ctx.fillText('全場答對率', ringX, ringY + 50);
+
+      const rx = W * 0.45;
+      let ry = H * 0.36;
+      ctx.textAlign = 'left';
+      (s.options || []).forEach((o) => {
+        const c = s.stats?.counts?.[o.key] || 0;
+        const isOk = o.key === correctKey;
+        ctx.fillStyle = isOk ? 'rgba(34,197,94,.22)' : (light ? 'rgba(255,255,255,.85)' : 'rgba(15,23,42,.75)');
+        ctx.strokeStyle = isOk ? '#22c55e' : (light ? '#cbd5e1' : '#334155');
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(rx, ry, W * 0.46, 58, 12); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = isOk ? (light ? '#15803d' : '#86efac') : (light ? '#0f172a' : '#e2e8f0');
+        ctx.font = '700 22px "Noto Sans TC",sans-serif';
+        ctx.fillText(`${isOk ? '✅ ' : ''}${o.label}`, rx + 18, ry + 37, W * 0.34);
+        ctx.textAlign = 'right';
+        ctx.fillText(`${c} 票`, rx + W * 0.44, ry + 37);
+        ctx.textAlign = 'left';
+        ry += 72;
+      });
+
+      if (s.explanation) {
+        ctx.fillStyle = light ? '#b45309' : '#fde047';
+        ctx.font = '700 21px "Noto Sans TC",sans-serif';
+        ctx.fillText(`💡 解析：${s.explanation}`, rx, ry + 26, W * 0.46);
       }
     }
 
-    // Weighing pan bowl
-    const pg = ctx.createLinearGradient(hx - panW / 2, panY, hx + panW / 2, panY);
-    pg.addColorStop(0, brassDark);
-    pg.addColorStop(0.5, brassBright);
-    pg.addColorStop(1, brassDark);
-    ctx.fillStyle = pg;
-    ctx.strokeStyle = sideColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(hx - panW / 2, panY);
-    ctx.lineTo(hx + panW / 2, panY);
-    ctx.quadraticCurveTo(hx + panW * 0.4, panY + 24, hx, panY + 24);
-    ctx.quadraticCurveTo(hx - panW * 0.4, panY + 24, hx - panW / 2, panY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    function drawQuadrantMode(s) {
+      const light = isLightTheme();
+      const size = Math.min(W * 0.54, H * 0.58);
+      const left = (W - size) / 2, top = H * 0.28;
 
-    // Vote count pill directly under pan
-    ctx.textAlign = 'center';
-    ctx.fillStyle = sideColor;
-    ctx.font = '900 22px "Noto Sans TC",sans-serif';
-    ctx.fillText(`${voteCnt} 票`, hx, panY + 52);
-    ctx.restore();
-    return panY;
-  };
+      ctx.fillStyle = light ? 'rgba(255,255,255,.82)' : 'rgba(15,23,42,.68)';
+      ctx.strokeStyle = light ? '#cbd5e1' : '#334155';
+      ctx.lineWidth = 2;
+      ctx.fillRect(left, top, size, size);
+      ctx.strokeRect(left, top, size, size);
 
-  const leftPanY = drawPanAndPile(leftHookX, leftHookY, leftPileH, '#0ea5e9', '#bae6fd', '#0369a1', leftCount);
-  const rightPanY = drawPanAndPile(rightHookX, rightHookY, rightPileH, '#ec4899', '#fbcfe8', '#9d174d', rightCount);
+      ctx.strokeStyle = light ? 'rgba(100,116,139,.35)' : 'rgba(148,163,184,.45)';
+      ctx.beginPath();
+      ctx.moveTo(left + size / 2, top); ctx.lineTo(left + size / 2, top + size);
+      ctx.moveTo(left, top + size / 2); ctx.lineTo(left + size, top + size / 2);
+      ctx.stroke();
 
-  // 3. Falling Sand Particles raining onto Left / Right Pans
-  for (let i = spectrumSand.length - 1; i >= 0; i--) {
-    const p = spectrumSand[i];
-    if (p.delay > 0) { p.delay--; continue; }
-    p.vy += 0.36;
-    p.y += p.vy;
-    p.ox += p.vx;
-    const isLeft = p.side === 'left';
-    const targetX = (isLeft ? leftHookX : rightHookX) + p.ox;
-    const surfaceY = (isLeft ? leftPanY - leftPileH * 0.65 : rightPanY - rightPileH * 0.65);
+      const xl = s.options?.[0]?.label || 'X 軸';
+      const yl = s.options?.[1]?.label || 'Y 軸';
+      ctx.fillStyle = light ? '#334155' : '#cbd5e1';
+      ctx.font = '700 20px "Noto Sans TC",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${xl} ▶`, left + size / 2, top + size + 34);
+      ctx.save();
+      ctx.translate(left - 28, top + size / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(`${yl} ▶`, 0, 0);
+      ctx.restore();
 
-    ctx.fillStyle = isLeft
-      ? (p.shade > 0.45 ? '#38bdf8' : '#e0f2fe')
-      : (p.shade > 0.45 ? '#f472b6' : '#fce7f3');
-    ctx.beginPath();
-    ctx.arc(targetX, p.y, p.r, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (p.y >= surfaceY) {
-      spectrumTiltVel += isLeft ? -0.00055 : 0.00055;
-      spectrumSand.splice(i, 1);
-    }
-  }
-
-  // 4. Side Percentages & Wrapped Labels
-  const labelTopY = Math.max(198, pivotY - 125);
-  const maxTextW = Math.max(200, armHalf * 0.92);
-  ctx.save();
-  ctx.textAlign = 'left';
-  const lxText = Math.max(48, cx - armHalf - panW * 0.35);
-  ctx.fillStyle = '#0ea5e9';
-  ctx.font = '900 46px "Noto Sans TC",sans-serif';
-  ctx.fillText(`${leftPct}%`, lxText, labelTopY);
-  ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
-  const lFont = '700 22px "Noto Sans TC",sans-serif';
-  wrapBubbleText(leftLabel, maxTextW, lFont).forEach((ln, idx) => {
-    ctx.fillText(ln, lxText, labelTopY + 34 + idx * 28, maxTextW);
-  });
-
-  ctx.textAlign = 'right';
-  const rxText = Math.min(W - 48, cx + armHalf + panW * 0.35);
-  ctx.fillStyle = '#ec4899';
-  ctx.font = '900 46px "Noto Sans TC",sans-serif';
-  ctx.fillText(`${rightPct}%`, rxText, labelTopY);
-  ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
-  wrapBubbleText(rightLabel, maxTextW, lFont).forEach((ln, idx) => {
-    ctx.fillText(ln, rxText, labelTopY + 34 + idx * 28, maxTextW);
-  });
-
-  // Equilibrium status footer below base
-  ctx.textAlign = 'center';
-  ctx.fillStyle = light ? '#475569' : '#cbd5e1';
-  ctx.font = '700 18px "Noto Sans TC",sans-serif';
-  const diff = leftCount - rightCount;
-  const statusTxt = totalVotes === 0
-    ? '等待投票落沙中…'
-    : (Math.abs(diff) <= 0 && Math.abs(avg - 50) < 2
-      ? `⚖️ 兩側目前勢均力敵（共 ${totalVotes} 票）`
-      : (leftCount > rightCount || (leftCount === rightCount && avg < 50)
-        ? `⚖️ 左盤較重傾斜（共 ${totalVotes} 票）`
-        : `⚖️ 右盤較重傾斜（共 ${totalVotes} 票）`));
-  ctx.fillText(statusTxt, cx, Math.min(H - 18, baseTopY + 46));
-  ctx.restore();
-}
-
-function drawMythMode(s, t) {
-  const light = isLightTheme();
-  const cx = W / 2, cy = H * 0.59;
-  const total = s.stats?.totalVotes || 0;
-
-  if (s.phase !== 'REVEALED') {
-    const pulse = 1 + 0.04 * Math.sin(t * 0.08);
-    ctx.save();
-    ctx.strokeStyle = s.phase === 'READY' ? '#94a3b8' : (s.phase === 'LOCKED' ? '#f59e0b' : (s.config?.primary_color || '#6366f1'));
-    ctx.lineWidth = 10;
-    ctx.shadowColor = ctx.strokeStyle;
-    ctx.shadowBlur = 28;
-    ctx.beginPath(); ctx.arc(cx, cy, 145 * pulse, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = light ? '#0f172a' : '#ffffff';
-    ctx.font = '900 72px "Noto Sans TC",sans-serif';
-    ctx.fillText(String(total), cx, cy + 14);
-    ctx.fillStyle = light ? '#475569' : '#94a3b8';
-    ctx.font = '700 22px "Noto Sans TC",sans-serif';
-    const msg = s.phase === 'READY' ? '準備就緒，按簡報筆下一頁開始作答' : (s.phase === 'LOCKED' ? '已截止作答，再按一次揭曉真相' : '人已作答（即時分佈保密中）');
-    ctx.fillText(msg, cx, cy + 58);
-    return;
-  }
-
-  const correctKey = s.correctOpt;
-  const correctCount = s.stats?.counts?.[correctKey] || 0;
-  const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-  const ringX = W * 0.27, ringY = H * 0.58, R = 132;
-
-  ctx.lineWidth = 28;
-  ctx.strokeStyle = 'rgba(239,68,68,.32)';
-  ctx.beginPath(); ctx.arc(ringX, ringY, R, 0, Math.PI * 2); ctx.stroke();
-
-  ctx.strokeStyle = '#22c55e';
-  ctx.beginPath();
-  ctx.arc(ringX, ringY, R, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pct) / 100);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#16a34a';
-  ctx.font = '900 56px "Noto Sans TC",sans-serif';
-  ctx.fillText(`${pct}%`, ringX, ringY + 14);
-  ctx.fillStyle = light ? '#475569' : '#cbd5e1';
-  ctx.font = '700 20px "Noto Sans TC",sans-serif';
-  ctx.fillText('全場答對率', ringX, ringY + 50);
-
-  const rx = W * 0.45;
-  let ry = H * 0.36;
-  ctx.textAlign = 'left';
-  (s.options || []).forEach((o) => {
-    const c = s.stats?.counts?.[o.key] || 0;
-    const isOk = o.key === correctKey;
-    ctx.fillStyle = isOk ? 'rgba(34,197,94,.22)' : (light ? 'rgba(255,255,255,.85)' : 'rgba(15,23,42,.75)');
-    ctx.strokeStyle = isOk ? '#22c55e' : (light ? '#cbd5e1' : '#334155');
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(rx, ry, W * 0.46, 58, 12); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = isOk ? (light ? '#15803d' : '#86efac') : (light ? '#0f172a' : '#e2e8f0');
-    ctx.font = '700 22px "Noto Sans TC",sans-serif';
-    ctx.fillText(`${isOk ? '✅ ' : ''}${o.label}`, rx + 18, ry + 37, W * 0.34);
-    ctx.textAlign = 'right';
-    ctx.fillText(`${c} 票`, rx + W * 0.44, ry + 37);
-    ctx.textAlign = 'left';
-    ry += 72;
-  });
-
-  if (s.explanation) {
-    ctx.fillStyle = light ? '#b45309' : '#fde047';
-    ctx.font = '700 21px "Noto Sans TC",sans-serif';
-    ctx.fillText(`💡 解析：${s.explanation}`, rx, ry + 26, W * 0.46);
-  }
-}
-
-function drawQuadrantMode(s) {
-  const light = isLightTheme();
-  const size = Math.min(W * 0.54, H * 0.58);
-  const left = (W - size) / 2, top = H * 0.28;
-
-  ctx.fillStyle = light ? 'rgba(255,255,255,.82)' : 'rgba(15,23,42,.68)';
-  ctx.strokeStyle = light ? '#cbd5e1' : '#334155';
-  ctx.lineWidth = 2;
-  ctx.fillRect(left, top, size, size);
-  ctx.strokeRect(left, top, size, size);
-
-  ctx.strokeStyle = light ? 'rgba(100,116,139,.35)' : 'rgba(148,163,184,.45)';
-  ctx.beginPath();
-  ctx.moveTo(left + size / 2, top); ctx.lineTo(left + size / 2, top + size);
-  ctx.moveTo(left, top + size / 2); ctx.lineTo(left + size, top + size / 2);
-  ctx.stroke();
-
-  const xl = s.options?.[0]?.label || 'X 軸';
-  const yl = s.options?.[1]?.label || 'Y 軸';
-  ctx.fillStyle = light ? '#334155' : '#cbd5e1';
-  ctx.font = '700 20px "Noto Sans TC",sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(`${xl} ▶`, left + size / 2, top + size + 34);
-  ctx.save();
-  ctx.translate(left - 28, top + size / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillText(`${yl} ▶`, 0, 0);
-  ctx.restore();
-
-  const primary = s.config?.primary_color || '#38bdf8';
-  for (const p of quadParticles) {
-    p.cx += (p.tx - p.cx) * 0.08;
-    p.cy += (p.ty - p.cy) * 0.08;
-    const px = left + p.cx * size;
-    const py = top + (1 - p.cy) * size;
-    ctx.fillStyle = primary + '55';
-    ctx.beginPath(); ctx.arc(px, py, p.r * 2.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = light ? primary : '#e0f2fe';
-    ctx.beginPath(); ctx.arc(px, py, p.r * 0.75, 0, Math.PI * 2); ctx.fill();
-  }
-
-  if ((s.stats?.totalVotes || 0) > 0) {
-    const ax = left + ((s.stats.avgX || 50) / 100) * size;
-    const ay = top + (1 - (s.stats.avgY || 50) / 100) * size;
-    ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.arc(ax, ay, 18, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = light ? '#d97706' : '#fbbf24';
-    ctx.font = '800 16px "Noto Sans TC",sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(`全場重心 (${s.stats.avgX}, ${s.stats.avgY})`, ax + 24, ay + 6);
-  }
-}
-
-function buildTreeBranchSlots() {
-  const key = `${W}|${H}`;
-  if (cachedTreeSlotsKey === key && cachedTreeSlots.length === 100) return cachedTreeSlots;
-  cachedTreeSlotsKey = key;
-
-  const cx = W / 2, baseY = H * 0.9;
-  const initLen = Math.min(W, H) * 0.18;
-  const candidates = [];
-
-  const walk = (x, y, len, ang, depth) => {
-    if (depth === 0) return;
-    const nx = x + Math.cos(ang) * len;
-    const ny = y + Math.sin(ang) * len;
-    if (depth <= 4) {
-      // Fork gaps directly between child branches + lateral pockets between twigs
-      const perpX = Math.cos(ang + Math.PI / 2), perpY = Math.sin(ang + Math.PI / 2);
-      for (const frac of [0.35, 0.72]) {
-        const bx = x + (nx - x) * frac, by = y + (ny - y) * frac;
-        const spread = Math.max(16, len * 0.34);
-        candidates.push({ x: bx + perpX * spread, y: by + perpY * spread });
-        candidates.push({ x: bx - perpX * spread, y: by - perpY * spread });
+      const primary = s.config?.primary_color || '#38bdf8';
+      for (const p of quadParticles) {
+        p.cx += (p.tx - p.cx) * 0.08;
+        p.cy += (p.ty - p.cy) * 0.08;
+        const px = left + p.cx * size;
+        const py = top + (1 - p.cy) * size;
+        ctx.fillStyle = primary + '55';
+        ctx.beginPath(); ctx.arc(px, py, p.r * 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = light ? primary : '#e0f2fe';
+        ctx.beginPath(); ctx.arc(px, py, p.r * 0.75, 0, Math.PI * 2); ctx.fill();
       }
-      if (depth >= 2) {
-        for (const t of [0.35, 0.7, 1.05, 1.38]) {
-          for (const aOff of [-0.24, 0, 0.24]) {
-            const d = len * 0.72 * t;
-            candidates.push({
-              x: nx + Math.cos(ang + aOff) * d,
-              y: ny + Math.sin(ang + aOff) * d,
-            });
+
+      if ((s.stats?.totalVotes || 0) > 0) {
+        const ax = left + ((s.stats.avgX || 50) / 100) * size;
+        const ay = top + (1 - (s.stats.avgY || 50) / 100) * size;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(ax, ay, 18, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = light ? '#d97706' : '#fbbf24';
+        ctx.font = '800 16px "Noto Sans TC",sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`全場重心 (${s.stats.avgX}, ${s.stats.avgY})`, ax + 24, ay + 6);
+      }
+    }
+
+    function buildTreeBranchSlots() {
+      const key = `${W}|${H}`;
+      if (cachedTreeSlotsKey === key && cachedTreeSlots.length === 100) return cachedTreeSlots;
+      cachedTreeSlotsKey = key;
+
+      const cx = W / 2, baseY = H * 0.9;
+      const initLen = Math.min(W, H) * 0.18;
+      const candidates = [];
+
+      const walk = (x, y, len, ang, depth) => {
+        if (depth === 0) return;
+        const nx = x + Math.cos(ang) * len;
+        const ny = y + Math.sin(ang) * len;
+        if (depth <= 4) {
+          // Fork gaps directly between child branches + lateral pockets between twigs
+          const perpX = Math.cos(ang + Math.PI / 2), perpY = Math.sin(ang + Math.PI / 2);
+          for (const frac of [0.35, 0.72]) {
+            const bx = x + (nx - x) * frac, by = y + (ny - y) * frac;
+            const spread = Math.max(16, len * 0.34);
+            candidates.push({ x: bx + perpX * spread, y: by + perpY * spread });
+            candidates.push({ x: bx - perpX * spread, y: by - perpY * spread });
+          }
+          if (depth >= 2) {
+            for (const t of [0.35, 0.7, 1.05, 1.38]) {
+              for (const aOff of [-0.24, 0, 0.24]) {
+                const d = len * 0.72 * t;
+                candidates.push({
+                  x: nx + Math.cos(ang + aOff) * d,
+                  y: ny + Math.sin(ang + aOff) * d,
+                });
+              }
+            }
+          } else {
+            for (const aOff of [-0.32, -0.1, 0.1, 0.32]) {
+              for (const mult of [0.38, 0.78]) {
+                candidates.push({
+                  x: nx + Math.cos(ang + aOff) * (len * mult),
+                  y: ny + Math.sin(ang + aOff) * (len * mult),
+                });
+              }
+            }
           }
         }
-      } else {
-        for (const aOff of [-0.32, -0.1, 0.1, 0.32]) {
-          for (const mult of [0.38, 0.78]) {
-            candidates.push({
-              x: nx + Math.cos(ang + aOff) * (len * mult),
-              y: ny + Math.sin(ang + aOff) * (len * mult),
-            });
+        walk(nx, ny, len * 0.72, ang - 0.42, depth - 1);
+        walk(nx, ny, len * 0.72, ang + 0.42, depth - 1);
+      };
+      walk(cx, baseY, initLen, -Math.PI / 2, 5);
+
+      // Deterministic balanced ordering across the canopy so spots spread symmetrically
+      const ordered = candidates
+        .map((p, i) => ({
+          x: p.x,
+          y: Math.max(175, Math.min(H * 0.80, p.y)),
+          score: ((i * 73) % 997) / 997,
+        }))
+        .sort((a, b) => a.score - b.score);
+
+      const chosen = [];
+      for (const minGap of [Math.min(W, H) * 0.028, Math.min(W, H) * 0.022, Math.min(W, H) * 0.017, 10]) {
+        for (const c of ordered) {
+          if (chosen.length >= 100) break;
+          if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= minGap)) {
+            chosen.push({ x: c.x, y: c.y });
           }
         }
+        if (chosen.length >= 100) break;
       }
+      cachedTreeSlots = chosen.slice(0, 100);
+      return cachedTreeSlots;
     }
-    walk(nx, ny, len * 0.72, ang - 0.42, depth - 1);
-    walk(nx, ny, len * 0.72, ang + 0.42, depth - 1);
-  };
-  walk(cx, baseY, initLen, -Math.PI / 2, 5);
 
-  // Deterministic balanced ordering across the canopy so spots spread symmetrically
-  const ordered = candidates
-    .map((p, i) => ({
-      x: p.x,
-      y: Math.max(175, Math.min(H * 0.80, p.y)),
-      score: ((i * 73) % 997) / 997,
-    }))
-    .sort((a, b) => a.score - b.score);
+    function getMilkyWayPoint(uNorm) {
+      // Smooth sweeping Milky Way arch rising from lower-left sky across upper-sky to upper-right
+      const p0x = W * 0.02, p0y = H * 0.68;
+      const p1x = W * 0.46, p1y = H * 0.14;
+      const p2x = W * 0.98, p2y = H * 0.26;
+      const inv = 1 - uNorm;
+      const x = inv * inv * p0x + 2 * inv * uNorm * p1x + uNorm * uNorm * p2x;
+      const y = inv * inv * p0y + 2 * inv * uNorm * p1y + uNorm * uNorm * p2y;
+      const tx = 2 * inv * (p1x - p0x) + 2 * uNorm * (p2x - p1x);
+      const ty = 2 * inv * (p1y - p0y) + 2 * uNorm * (p2y - p1y);
+      const len = Math.hypot(tx, ty) || 1;
+      return { x, y, nx: -ty / len, ny: tx / len };
+    }
 
-  const chosen = [];
-  for (const minGap of [Math.min(W, H) * 0.028, Math.min(W, H) * 0.022, Math.min(W, H) * 0.017, 10]) {
-    for (const c of ordered) {
-      if (chosen.length >= 100) break;
-      if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= minGap)) {
-        chosen.push({ x: c.x, y: c.y });
+    function getTreeTargetPoint(slotIdx) {
+      if (slotIdx < 100) {
+        const slots = buildTreeBranchSlots();
+        const s = slots[slotIdx % slots.length];
+        return { x: s.x, y: s.y, kind: 'branch' };
       }
-    }
-    if (chosen.length >= 100) break;
-  }
-  cachedTreeSlots = chosen.slice(0, 100);
-  return cachedTreeSlots;
-}
-
-function getTreeTargetPoint(slotIdx) {
-  if (slotIdx < 100) {
-    const slots = buildTreeBranchSlots();
-    const s = slots[slotIdx % slots.length];
-    return { x: s.x, y: s.y, kind: 'branch' };
-  }
-  // >100: Quasi-random starry sky outside the tree canopy
-  const k = slotIdx - 99;
-  const cx = W / 2, canopyY = H * 0.56;
-  const canopyRx = Math.min(W, H) * 0.30;
-  const canopyRy = Math.min(W, H) * 0.27;
-  const minY = 165, maxY = H - 50, padX = 36;
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const u = ((k + attempt * 17) * 0.6180339887) % 1;
-    const v = ((k + attempt * 29) * 0.7548776662) % 1;
-    let x = padX + u * (W - padX * 2);
-    let y = minY + v * (maxY - minY);
-    const inCanopy = Math.hypot((x - cx) / canopyRx, (y - canopyY) / canopyRy) < 1;
-    const onTrunk = Math.abs(x - cx) < 55 && y > canopyY;
-    if (!inCanopy && !onTrunk) {
+      // >100: Cohesive Milky Way galaxy band sweeping across the sky
+      const k = slotIdx - 99;
+      // Low-discrepancy position along the Milky Way ribbon + Gaussian perpendicular spread
+      const u = (k * 0.6180339887 + 0.13) % 1;
+      const h1 = ((k * 0.7548776662) % 1);
+      const h2 = ((k * 0.5698402909) % 1);
+      const h3 = ((k * 0.3819660113) % 1);
+      const gauss = (h1 + h2 + h3 - 1.5) * 1.15; // concentrated in core, softly feathered edges
+      const pt = getMilkyWayPoint(u);
+      const bandSpread = Math.min(W, H) * 0.13;
+      const x = Math.max(24, Math.min(W - 24, pt.x + pt.nx * gauss * bandSpread));
+      const y = Math.max(158, Math.min(H - 44, pt.y + pt.ny * gauss * bandSpread));
       return { x, y, kind: 'sky' };
     }
-    // Push outside canopy toward nearest side sky
-    x = x < cx ? Math.max(padX, cx - canopyRx * (1.06 + u * 0.8)) : Math.min(W - padX, cx + canopyRx * (1.06 + u * 0.8));
-    if (x > padX && x < W - padX) return { x, y, kind: 'sky' };
-  }
-  return { x: padX + ((k * 97) % Math.max(100, W - padX * 2)), y: minY + ((k * 53) % 120), kind: 'sky' };
-}
 
-function drawTreeMode(s, t = 0) {
-  const light = isLightTheme();
-  const cx = W / 2, baseY = H * 0.9;
-  const total = s.stats?.totalVotes || 0;
-  const dotCount = Math.max(total, treeLeaves.length);
-  const glow = Math.min(1, total / 25);
+    function drawTreeMode(s, t = 0) {
+      const light = isLightTheme();
+      const cx = W / 2, baseY = H * 0.9;
+      const total = s.stats?.totalVotes || 0;
+      const dotCount = Math.max(total, treeLeaves.length);
+      const glow = Math.min(1, total / 25);
 
-  // Beyond 100 dots: progressively illuminate the starry sky & background
-  const targetSky = dotCount > 100 ? Math.min(1, (dotCount - 100) / 240) : 0;
-  treeSkyGlow += (targetSky - treeSkyGlow) * 0.04;
+      // Beyond 100 dots: progressively illuminate the starry Milky Way ribbon & sky
+      const targetSky = dotCount > 100 ? Math.min(1, (dotCount - 100) / 260) : 0;
+      treeSkyGlow += (targetSky - treeSkyGlow) * 0.04;
 
-  if (treeSkyGlow > 0.005) {
-    ctx.save();
-    const skyGrad = ctx.createRadialGradient(cx, H * 0.42, 40, cx, H * 0.48, Math.max(W, H) * 0.82);
-    if (light) {
-      skyGrad.addColorStop(0, `rgba(251, 191, 36, ${0.26 * treeSkyGlow})`);
-      skyGrad.addColorStop(0.5, `rgba(16, 185, 129, ${0.15 * treeSkyGlow})`);
-      skyGrad.addColorStop(1, `rgba(56, 189, 248, ${0.14 * treeSkyGlow})`);
-    } else {
-      skyGrad.addColorStop(0, `rgba(250, 204, 21, ${0.22 * treeSkyGlow})`);
-      skyGrad.addColorStop(0.45, `rgba(56, 189, 248, ${0.18 * treeSkyGlow})`);
-      skyGrad.addColorStop(1, `rgba(99, 102, 241, ${0.24 * treeSkyGlow})`);
-    }
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-  }
-
-  ctx.save();
-  ctx.strokeStyle = glow > 0.7 ? '#f59e0b' : (light ? '#64748b' : '#475569');
-  ctx.shadowColor = '#fbbf24';
-  ctx.shadowBlur = glow * 35;
-  ctx.lineCap = 'round';
-  const branch = (x, y, len, ang, w, depth) => {
-    if (depth === 0) return;
-    const nx = x + Math.cos(ang) * len;
-    const ny = y + Math.sin(ang) * len;
-    ctx.lineWidth = w;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
-    branch(nx, ny, len * 0.72, ang - 0.42, w * 0.68, depth - 1);
-    branch(nx, ny, len * 0.72, ang + 0.42, w * 0.68, depth - 1);
-  };
-  branch(cx, baseY, Math.min(W, H) * 0.18, -Math.PI / 2, 18, 5);
-  ctx.restore();
-
-  for (let i = treeBeams.length - 1; i >= 0; i--) {
-    const b = treeBeams[i];
-    b.p += 0.04;
-    const x = b.x + (b.tx - b.x) * b.p;
-    const y = b.y + (b.ty - b.y) * b.p;
-    ctx.fillStyle = b.color;
-    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
-    if (b.p >= 1) {
-      const isSky = b.kind === 'sky';
-      treeLeaves.push({
-        x: b.tx, y: b.ty, kind: b.kind || 'branch',
-        phase: b.phase || 0, color: b.color, text: b.text,
-        r: 0, maxR: isSky ? (3.6 + (b.slotIdx % 3) * 1.1) : (6.2 + (b.slotIdx % 3) * 1.2),
-      });
-      if (treeLeaves.length > 1200) treeLeaves.splice(0, treeLeaves.length - 1200);
-      treeBeams.splice(i, 1);
-    }
-  }
-
-  // Draw branch blossom dots (1..100) and twinkling sky stars (101..1200) cleanly at 60FPS
-  ctx.save();
-  for (let i = 0; i < treeLeaves.length; i++) {
-    const lf = treeLeaves[i];
-    lf.r += (lf.maxR - lf.r) * 0.12;
-    if (lf.kind === 'sky') {
-      const tw = 0.7 + 0.3 * Math.sin(t * 0.07 + lf.phase);
-      const sr = lf.r * tw;
-      ctx.globalAlpha = 0.25 * tw;
-      ctx.fillStyle = light ? '#f59e0b' : lf.color;
-      ctx.beginPath(); ctx.arc(lf.x, lf.y, sr * 2.2, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.95 * tw;
-      ctx.fillStyle = light ? '#d97706' : '#fef08a';
-      ctx.beginPath();
-      ctx.moveTo(lf.x, lf.y - sr * 1.45);
-      ctx.lineTo(lf.x + sr * 0.4, lf.y - sr * 0.4);
-      ctx.lineTo(lf.x + sr * 1.45, lf.y);
-      ctx.lineTo(lf.x + sr * 0.4, lf.y + sr * 0.4);
-      ctx.lineTo(lf.x, lf.y + sr * 1.45);
-      ctx.lineTo(lf.x - sr * 0.4, lf.y + sr * 0.4);
-      ctx.lineTo(lf.x - sr * 1.45, lf.y);
-      ctx.lineTo(lf.x - sr * 0.4, lf.y - sr * 0.4);
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      ctx.globalAlpha = 0.24;
-      ctx.fillStyle = lf.color;
-      ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r * 1.75, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.94;
-      ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  ctx.globalAlpha = 1;
-  ctx.font = '700 14px "Noto Sans TC",sans-serif';
-  ctx.textAlign = 'center';
-  ctx.lineJoin = 'round';
-  for (let i = Math.max(0, treeLeaves.length - 5); i < treeLeaves.length; i++) {
-    const lf = treeLeaves[i];
-    if (lf.text) {
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = light ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.85)';
-      ctx.strokeText(lf.text, lf.x, lf.y - lf.r - 8);
-      ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
-      ctx.fillText(lf.text, lf.x, lf.y - lf.r - 8);
-    }
-  }
-  if (dotCount > 100) {
-    ctx.font = '800 16px "Noto Sans TC",sans-serif';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = light ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.85)';
-    const msg = `✨ 樹冠已點滿 100 顆，已繼續點亮 ${dotCount - 100} 顆星空（共 ${dotCount} 顆）`;
-    ctx.strokeText(msg, cx, H - 20);
-    ctx.fillStyle = light ? '#b45309' : '#fde047';
-    ctx.fillText(msg, cx, H - 20);
-  }
-  ctx.restore();
-}
-
-function drawDanmakuMode() {
-  const light = isLightTheme();
-  for (let i = danmakuItems.length - 1; i >= 0; i--) {
-    const d = danmakuItems[i];
-    d.x -= d.speed;
-    const label = `[${d.tag}] ${d.text}`;
-    ctx.font = '700 22px "Noto Sans TC",sans-serif';
-    const tw = ctx.measureText(label).width;
-    ctx.fillStyle = light ? 'rgba(255,255,255,.92)' : 'rgba(15,23,42,.78)';
-    ctx.strokeStyle = d.color;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(d.x, d.y - 24, tw + 28, 42, 21); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
-    ctx.textAlign = 'left';
-    ctx.fillText(label, d.x + 14, d.y + 5);
-    if (d.x + tw + 40 < 0) danmakuItems.splice(i, 1);
-  }
-}
-
-let tick = 0;
-function loop() {
-  tick++;
-  ctx.clearRect(0, 0, W, H);
-  drawBackdrop(tick);
-  if (state && state.mode !== 'SLIDE') {
-    if (state.mode === 'BUBBLE') drawBubbleMode();
-    else if (state.mode === 'SPECTRUM') drawSpectrumMode(state);
-    else if (state.mode === 'MYTH') drawMythMode(state, tick);
-    else if (state.mode === 'QUADRANT') drawQuadrantMode(state);
-    else if (state.mode === 'TREE') drawTreeMode(state, tick);
-    else if (state.mode === 'DANMAKU') drawDanmakuMode();
-  }
-  if (state) renderSlideDOM(state);
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
-
-function applyState(next) {
-  state = next;
-  offlineMode = false;
-  document.getElementById('offlinePill').style.display = 'none';
-  try { localStorage.setItem('sdi_cached_stage_' + roomId, JSON.stringify(next)); } catch {}
-  applyTheme(next.config);
-  preloadMedia(next.mediaUrls);
-  syncVisualData(next);
-  renderSlideDOM(next);
-}
-
-// Initial state + SSE or Adaptive Polling
-let pollTimer = null;
-async function fetchStageState(withSheet = false) {
-  try {
-    let url = `/api/stage-state?room=${encodeURIComponent(roomId)}`;
-    if (withSheet && sheetParam) url += `&sheet=${encodeURIComponent(sheetParam)}`;
-    if (withSheet && configParam) url += `&config=${encodeURIComponent(configParam)}`;
-    if (withSheet && presetParam) url += `&preset=${encodeURIComponent(presetParam)}`;
-    const r = await fetch(url);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
-    applyState(data);
-  } catch {
-    enableOfflineFallback();
-  }
-}
-
-function enableOfflineFallback() {
-  offlineMode = true;
-  document.getElementById('offlinePill').style.display = 'inline-block';
-  if (!state) {
-    try {
-      const cached = localStorage.getItem('sdi_cached_stage_' + roomId);
-      if (cached) {
-        state = JSON.parse(cached);
-        applyTheme(state.config);
-        syncVisualData(state);
-      }
-    } catch {}
-  }
-}
-
-window.addEventListener('message', (e) => {
-  if (e.origin === location.origin && e.data?.type === 'sdi_preview_state' && e.data.state) {
-    applyState(e.data.state);
-  }
-});
-
-function startSync() {
-  if (isPreview) {
-    window.parent?.postMessage({ type: 'sdi_preview_ready', mode: 'stage' }, location.origin);
-    return;
-  }
-  fetchStageState(true).then(() => {
-    if (state && (state.isVercel || state.storageKind !== 'memory')) {
-      if (!pollTimer) pollTimer = setInterval(() => fetchStageState(false), 1000);
-      return;
-    }
-    const es = new EventSource(`/api/stream/stage?room=${encodeURIComponent(roomId)}`);
-    es.onmessage = (e) => {
-      try { applyState(JSON.parse(e.data)); } catch {}
-    };
-    es.onerror = () => {
-      es.close();
-      if (!pollTimer) {
-        pollTimer = setInterval(() => fetchStageState(false), 900);
-      }
-    };
-  });
-}
-startSync();
-
-// Offline local simulation helpers
-function offlineAction(action, extra = {}) {
-  if (!state) return;
-  if (action === 'toggleQr') {
-    state.qrVisible = !state.qrVisible;
-  } else if (action === 'adjust' && state.mode !== 'SLIDE') {
-    const key = `opt_${extra.optNum}`;
-    if (!state.stats) state.stats = { totalVotes: 0, counts: {}, avgSpectrum: 50 };
-    const delta = extra.delta || 1;
-    state.stats.counts[key] = (state.stats.counts[key] || 0) + delta;
-    state.stats.totalVotes = (state.stats.totalVotes || 0) + delta;
-    if (state.mode === 'SPECTRUM') {
-      const k1 = state.options?.[0]?.key || 'opt_1';
-      const k2 = state.options?.[1]?.key || 'opt_2';
-      const lc = state.stats.counts[k1] || 0, rc = state.stats.counts[k2] || 0;
-      state.stats.avgSpectrum = (lc + rc) > 0 ? Math.round(((lc * 15 + rc * 85) / (lc + rc)) * 10) / 10 : 50;
-    }
-    syncVisualData(state);
-  } else if (action === 'burst' && state.mode !== 'SLIDE') {
-    const opts = state.options || [];
-    for (let i = 0; i < 30; i++) {
-      if (state.mode === 'BUBBLE' || state.mode === 'MYTH') {
-        if (opts.length) {
-          const k = opts[i % opts.length].key;
-          state.stats.counts[k] = (state.stats.counts[k] || 0) + 1;
-          state.stats.totalVotes++;
+      if (treeSkyGlow > 0.005) {
+        ctx.save();
+        // Ambient twilight / warm horizon wash
+        const bgGrad = ctx.createRadialGradient(cx, H * 0.35, 60, cx, H * 0.5, Math.max(W, H) * 0.85);
+        if (light) {
+          bgGrad.addColorStop(0, `rgba(251, 191, 36, ${0.16 * treeSkyGlow})`);
+          bgGrad.addColorStop(0.55, `rgba(27, 77, 62, ${0.07 * treeSkyGlow})`);
+          bgGrad.addColorStop(1, `rgba(56, 189, 248, ${0.09 * treeSkyGlow})`);
+        } else {
+          bgGrad.addColorStop(0, `rgba(56, 189, 248, ${0.14 * treeSkyGlow})`);
+          bgGrad.addColorStop(0.5, `rgba(99, 102, 241, ${0.16 * treeSkyGlow})`);
+          bgGrad.addColorStop(1, `rgba(15, 23, 42, ${0.22 * treeSkyGlow})`);
         }
-      } else if (state.mode === 'SPECTRUM') {
-        const k1 = opts[0]?.key || 'opt_1', k2 = opts[1]?.key || 'opt_2';
-        const k = i % 3 === 0 ? k2 : k1;
-        state.stats.counts[k] = (state.stats.counts[k] || 0) + 1;
-        state.stats.totalVotes++;
-        const lc = state.stats.counts[k1] || 0, rc = state.stats.counts[k2] || 0;
-        state.stats.avgSpectrum = Math.round(((lc * 15 + rc * 85) / Math.max(1, lc + rc)) * 10) / 10;
-      } else if (state.mode === 'QUADRANT') {
-        state.stats.recentPoints.push({ x: 20 + Math.random() * 60, y: 20 + Math.random() * 60 });
-        state.stats.totalVotes++;
-      } else if (state.mode === 'TREE') {
-        if (!state.stats.recentBlessings) state.stats.recentBlessings = [];
-        state.stats.recentBlessings.push({ id: `off_${Date.now()}_${i}`, text: '離線演示 ✨' });
-        state.stats.totalVotes++;
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Sweeping layered Milky Way galactic band along the Bezier curve
+        const p0x = W * 0.02, p0y = H * 0.68;
+        const p1x = W * 0.46, p1y = H * 0.14;
+        const p2x = W * 0.98, p2y = H * 0.26;
+        ctx.lineCap = 'round';
+        const layers = light ? [
+          { w: Math.min(W, H) * 0.34, col: `rgba(56, 189, 248, ${0.09 * treeSkyGlow})` },
+          { w: Math.min(W, H) * 0.20, col: `rgba(27, 77, 62, ${0.08 * treeSkyGlow})` },
+          { w: Math.min(W, H) * 0.09, col: `rgba(245, 158, 11, ${0.14 * treeSkyGlow})` },
+        ] : [
+          { w: Math.min(W, H) * 0.36, col: `rgba(99, 102, 241, ${0.14 * treeSkyGlow})` },
+          { w: Math.min(W, H) * 0.21, col: `rgba(56, 189, 248, ${0.16 * treeSkyGlow})` },
+          { w: Math.min(W, H) * 0.09, col: `rgba(253, 224, 71, ${0.13 * treeSkyGlow})` },
+        ];
+        for (const ly of layers) {
+          ctx.strokeStyle = ly.col;
+          ctx.lineWidth = ly.w;
+          ctx.beginPath();
+          ctx.moveTo(p0x, p0y);
+          ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Advance flying beams
+      for (let i = treeBeams.length - 1; i >= 0; i--) {
+        const b = treeBeams[i];
+        b.p += 0.04;
+        const x = b.x + (b.tx - b.x) * b.p;
+        const y = b.y + (b.ty - b.y) * b.p;
+        ctx.fillStyle = b.color;
+        ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+        if (b.p >= 1) {
+          const isSky = b.kind === 'sky';
+          const galaxyPalette = light
+            ? ['#d97706', '#0f766e', '#0284c7', '#7c3aed', '#b45309']
+            : ['#fef08a', '#bae6fd', '#e0e7ff', '#ddd6fe', '#ffffff'];
+          const starColor = isSky ? galaxyPalette[b.slotIdx % galaxyPalette.length] : b.color;
+          treeLeaves.push({
+            x: b.tx, y: b.ty, kind: b.kind || 'branch',
+            phase: b.phase || 0, color: starColor, text: b.text,
+            sparkle: isSky && (b.slotIdx % 7 === 0),
+            r: 0, maxR: isSky ? (1.6 + (b.slotIdx % 4) * 0.55) : (6.0 + (b.slotIdx % 3) * 1.1),
+          });
+          if (treeLeaves.length > 1200) treeLeaves.splice(0, treeLeaves.length - 1200);
+          treeBeams.splice(i, 1);
+        }
+      }
+
+      // Layer 1: Milky Way stardust behind the tree
+      ctx.save();
+      for (let i = 0; i < treeLeaves.length; i++) {
+        const lf = treeLeaves[i];
+        if (lf.kind !== 'sky') continue;
+        lf.r += (lf.maxR - lf.r) * 0.12;
+        const tw = 0.65 + 0.35 * Math.sin(t * 0.06 + lf.phase);
+        const sr = lf.r * tw;
+        ctx.fillStyle = lf.color;
+        ctx.globalAlpha = 0.22 * tw;
+        ctx.beginPath(); ctx.arc(lf.x, lf.y, sr * 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.92 * tw;
+        if (lf.sparkle) {
+          ctx.beginPath();
+          ctx.moveTo(lf.x, lf.y - sr * 1.9);
+          ctx.lineTo(lf.x + sr * 0.45, lf.y - sr * 0.45);
+          ctx.lineTo(lf.x + sr * 1.9, lf.y);
+          ctx.lineTo(lf.x + sr * 0.45, lf.y + sr * 0.45);
+          ctx.lineTo(lf.x, lf.y + sr * 1.9);
+          ctx.lineTo(lf.x - sr * 0.45, lf.y + sr * 0.45);
+          ctx.lineTo(lf.x - sr * 1.9, lf.y);
+          ctx.lineTo(lf.x - sr * 0.45, lf.y - sr * 0.45);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.arc(lf.x, lf.y, sr, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      // Layer 2: Tree Trunk & Branches
+      ctx.save();
+      ctx.strokeStyle = glow > 0.7 ? '#f59e0b' : (light ? '#64748b' : '#475569');
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = glow * 35;
+      ctx.lineCap = 'round';
+      const branch = (x, y, len, ang, w, depth) => {
+        if (depth === 0) return;
+        const nx = x + Math.cos(ang) * len;
+        const ny = y + Math.sin(ang) * len;
+        ctx.lineWidth = w;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+        branch(nx, ny, len * 0.72, ang - 0.42, w * 0.68, depth - 1);
+        branch(nx, ny, len * 0.72, ang + 0.42, w * 0.68, depth - 1);
+      };
+      branch(cx, baseY, Math.min(W, H) * 0.18, -Math.PI / 2, 18, 5);
+      ctx.restore();
+
+      // Layer 3: Tree Branch Blossom Orbs (1..100) + Latest Keyword Labels
+      ctx.save();
+      for (let i = 0; i < treeLeaves.length; i++) {
+        const lf = treeLeaves[i];
+        if (lf.kind === 'sky') continue;
+        lf.r += (lf.maxR - lf.r) * 0.12;
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = lf.color;
+        ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r * 1.75, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.94;
+        ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.font = '700 14px "Noto Sans TC",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      for (let i = Math.max(0, treeLeaves.length - 5); i < treeLeaves.length; i++) {
+        const lf = treeLeaves[i];
+        if (lf.text) {
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = light ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.85)';
+          ctx.strokeText(lf.text, lf.x, lf.y - lf.r - 8);
+          ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
+          ctx.fillText(lf.text, lf.x, lf.y - lf.r - 8);
+        }
+      }
+      if (dotCount > 100) {
+        ctx.font = '800 16px "Noto Sans TC",sans-serif';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = light ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.85)';
+        const msg = `🌌 樹冠已點滿 100 顆，已繼續匯聚 ${dotCount - 100} 顆星辰點亮銀河（共 ${dotCount} 顆）`;
+        ctx.strokeText(msg, cx, H - 20);
+        ctx.fillStyle = light ? '#b45309' : '#fde047';
+        ctx.fillText(msg, cx, H - 20);
+      }
+      ctx.restore();
+    }
+
+    function drawDanmakuMode() {
+      const light = isLightTheme();
+      for (let i = danmakuItems.length - 1; i >= 0; i--) {
+        const d = danmakuItems[i];
+        d.x -= d.speed;
+        const label = `[${d.tag}] ${d.text}`;
+        ctx.font = '700 22px "Noto Sans TC",sans-serif';
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = light ? 'rgba(255,255,255,.92)' : 'rgba(15,23,42,.78)';
+        ctx.strokeStyle = d.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(d.x, d.y - 24, tw + 28, 42, 21); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
+        ctx.textAlign = 'left';
+        ctx.fillText(label, d.x + 14, d.y + 5);
+        if (d.x + tw + 40 < 0) danmakuItems.splice(i, 1);
       }
     }
-    syncVisualData(state);
-  } else if (action === 'next') {
-    if (state.mode === 'SLIDE' && state.layout === 'BULLETS' && state.subStep < (state.bullets?.length || 0)) {
-      state.subStep++;
-    } else if (state.mode === 'MYTH' && state.phase !== 'REVEALED') {
-      state.phase = state.phase === 'READY' ? 'VOTING' : 'REVEALED';
-    } else {
-      showToast('離線模式：僅支援原頁動畫與 1~5 / B 模擬');
-    }
-  }
-  renderSlideDOM(state);
-}
 
-async function stageAction(action, extra = {}) {
-  if (offlineMode) return offlineAction(action, extra);
-  try {
-    const r = await fetch(`/api/stage/control?room=${encodeURIComponent(roomId)}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-admin-password': presenterToken,
-      },
-      body: JSON.stringify({ roomId, action, ...extra }),
+    let tick = 0;
+    function loop() {
+      tick++;
+      ctx.clearRect(0, 0, W, H);
+      drawBackdrop(tick);
+      if (state && state.mode !== 'SLIDE') {
+        if (state.mode === 'BUBBLE') drawBubbleMode();
+        else if (state.mode === 'SPECTRUM') drawSpectrumMode(state);
+        else if (state.mode === 'MYTH') drawMythMode(state, tick);
+        else if (state.mode === 'QUADRANT') drawQuadrantMode(state);
+        else if (state.mode === 'TREE') drawTreeMode(state, tick);
+        else if (state.mode === 'DANMAKU') drawDanmakuMode();
+      }
+      if (state) renderSlideDOM(state);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    function applyState(next) {
+      state = next;
+      offlineMode = false;
+      document.getElementById('offlinePill').style.display = 'none';
+      try { localStorage.setItem('sdi_cached_stage_' + roomId, JSON.stringify(next)); } catch { }
+      applyTheme(next.config);
+      preloadMedia(next.mediaUrls);
+      syncVisualData(next);
+      renderSlideDOM(next);
+    }
+
+    // Initial state + SSE or Adaptive Polling
+    let pollTimer = null;
+    async function fetchStageState(withSheet = false) {
+      try {
+        let url = `/api/stage-state?room=${encodeURIComponent(roomId)}`;
+        if (withSheet && sheetParam) url += `&sheet=${encodeURIComponent(sheetParam)}`;
+        if (withSheet && configParam) url += `&config=${encodeURIComponent(configParam)}`;
+        if (withSheet && presetParam) url += `&preset=${encodeURIComponent(presetParam)}`;
+        const r = await fetch(url);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const data = await r.json();
+        applyState(data);
+      } catch {
+        enableOfflineFallback();
+      }
+    }
+
+    function enableOfflineFallback() {
+      offlineMode = true;
+      document.getElementById('offlinePill').style.display = 'inline-block';
+      if (!state) {
+        try {
+          const cached = localStorage.getItem('sdi_cached_stage_' + roomId);
+          if (cached) {
+            state = JSON.parse(cached);
+            applyTheme(state.config);
+            syncVisualData(state);
+          }
+        } catch { }
+      }
+    }
+
+    window.addEventListener('message', (e) => {
+      if (e.origin === location.origin && e.data?.type === 'sdi_preview_state' && e.data.state) {
+        applyState(e.data.state);
+      }
     });
-    if (r.status === 401) {
-      openPinModal();
-      return;
-    }
-    const d = await r.json();
-    if (!r.ok) {
-      showToast('✕ ' + (d.message || '操作失敗'));
-      return;
-    }
-    if (d.state) applyState(d.state);
-    if (action === 'reload') showToast('✓ 已熱重載最新 Google Sheets 簡報');
-  } catch {
-    offlineAction(action, extra);
-    showToast('⚠ 網路中斷，已切換本機離線模式');
-  }
-}
 
-function toggleOverview(force) {
-  const modal = document.getElementById('overviewModal');
-  const show = force !== undefined ? force : !modal.classList.contains('show');
-  if (show && state?.deckOverview) {
-    document.getElementById('overviewGrid').innerHTML = state.deckOverview.map(item => `
+    function startSync() {
+      if (isPreview) {
+        window.parent?.postMessage({ type: 'sdi_preview_ready', mode: 'stage' }, location.origin);
+        return;
+      }
+      fetchStageState(true).then(() => {
+        if (state && (state.isVercel || state.storageKind !== 'memory')) {
+          if (!pollTimer) pollTimer = setInterval(() => fetchStageState(false), 1000);
+          return;
+        }
+        const es = new EventSource(`/api/stream/stage?room=${encodeURIComponent(roomId)}`);
+        es.onmessage = (e) => {
+          try { applyState(JSON.parse(e.data)); } catch { }
+        };
+        es.onerror = () => {
+          es.close();
+          if (!pollTimer) {
+            pollTimer = setInterval(() => fetchStageState(false), 900);
+          }
+        };
+      });
+    }
+    startSync();
+
+    // Offline local simulation helpers
+    function offlineAction(action, extra = {}) {
+      if (!state) return;
+      if (action === 'toggleQr') {
+        state.qrVisible = !state.qrVisible;
+      } else if (action === 'adjust' && state.mode !== 'SLIDE') {
+        const key = `opt_${extra.optNum}`;
+        if (!state.stats) state.stats = { totalVotes: 0, counts: {}, avgSpectrum: 50 };
+        const delta = extra.delta || 1;
+        state.stats.counts[key] = (state.stats.counts[key] || 0) + delta;
+        state.stats.totalVotes = (state.stats.totalVotes || 0) + delta;
+        if (state.mode === 'SPECTRUM') {
+          const k1 = state.options?.[0]?.key || 'opt_1';
+          const k2 = state.options?.[1]?.key || 'opt_2';
+          const lc = state.stats.counts[k1] || 0, rc = state.stats.counts[k2] || 0;
+          state.stats.avgSpectrum = (lc + rc) > 0 ? Math.round(((lc * 15 + rc * 85) / (lc + rc)) * 10) / 10 : 50;
+        }
+        syncVisualData(state);
+      } else if (action === 'burst' && state.mode !== 'SLIDE') {
+        const opts = state.options || [];
+        for (let i = 0; i < 30; i++) {
+          if (state.mode === 'BUBBLE' || state.mode === 'MYTH') {
+            if (opts.length) {
+              const k = opts[i % opts.length].key;
+              state.stats.counts[k] = (state.stats.counts[k] || 0) + 1;
+              state.stats.totalVotes++;
+            }
+          } else if (state.mode === 'SPECTRUM') {
+            const k1 = opts[0]?.key || 'opt_1', k2 = opts[1]?.key || 'opt_2';
+            const k = i % 3 === 0 ? k2 : k1;
+            state.stats.counts[k] = (state.stats.counts[k] || 0) + 1;
+            state.stats.totalVotes++;
+            const lc = state.stats.counts[k1] || 0, rc = state.stats.counts[k2] || 0;
+            state.stats.avgSpectrum = Math.round(((lc * 15 + rc * 85) / Math.max(1, lc + rc)) * 10) / 10;
+          } else if (state.mode === 'QUADRANT') {
+            state.stats.recentPoints.push({ x: 20 + Math.random() * 60, y: 20 + Math.random() * 60 });
+            state.stats.totalVotes++;
+          } else if (state.mode === 'TREE') {
+            if (!state.stats.recentBlessings) state.stats.recentBlessings = [];
+            state.stats.recentBlessings.push({ id: `off_${Date.now()}_${i}`, text: '離線演示 ✨' });
+            state.stats.totalVotes++;
+          }
+        }
+        syncVisualData(state);
+      } else if (action === 'next') {
+        if (state.mode === 'SLIDE' && state.layout === 'BULLETS' && state.subStep < (state.bullets?.length || 0)) {
+          state.subStep++;
+        } else if (state.mode === 'MYTH' && state.phase !== 'REVEALED') {
+          state.phase = state.phase === 'READY' ? 'VOTING' : 'REVEALED';
+        } else {
+          showToast('離線模式：僅支援原頁動畫與 1~5 / B 模擬');
+        }
+      }
+      renderSlideDOM(state);
+    }
+
+    async function stageAction(action, extra = {}) {
+      if (offlineMode) return offlineAction(action, extra);
+      try {
+        const r = await fetch(`/api/stage/control?room=${encodeURIComponent(roomId)}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-password': presenterToken,
+          },
+          body: JSON.stringify({ roomId, action, ...extra }),
+        });
+        if (r.status === 401) {
+          openPinModal();
+          return;
+        }
+        const d = await r.json();
+        if (!r.ok) {
+          showToast('✕ ' + (d.message || '操作失敗'));
+          return;
+        }
+        if (d.state) applyState(d.state);
+        if (action === 'reload') showToast('✓ 已熱重載最新 Google Sheets 簡報');
+      } catch {
+        offlineAction(action, extra);
+        showToast('⚠ 網路中斷，已切換本機離線模式');
+      }
+    }
+
+    function toggleOverview(force) {
+      const modal = document.getElementById('overviewModal');
+      const show = force !== undefined ? force : !modal.classList.contains('show');
+      if (show && state?.deckOverview) {
+        document.getElementById('overviewGrid').innerHTML = state.deckOverview.map(item => `
       <button class="ov-card ${item.index === state.idx ? 'active' : ''}" onclick="stageAction('goto',{index:${item.index}});toggleOverview(false)">
         <div class="ov-meta"><span>#${item.order} · ${esc(item.mode)}</span><span>${esc(item.layout || '')}</span></div>
         <div class="ov-title">${esc(item.title)}</div>
       </button>
     `).join('');
-  }
-  modal.classList.toggle('show', show);
-}
-
-function openPinModal() {
-  document.getElementById('pinModal').classList.add('show');
-  setTimeout(() => document.getElementById('pinInput').focus(), 50);
-}
-function closePinModal() {
-  document.getElementById('pinModal').classList.remove('show');
-}
-async function submitPin() {
-  const val = document.getElementById('pinInput').value.trim();
-  if (!val) return;
-  const r = await fetch(`/api/admin/login?room=${encodeURIComponent(roomId)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ roomId, password: val }),
-  });
-  if (r.ok) {
-    presenterToken = val;
-    localStorage.setItem('sdi_stage_token_' + roomId, val);
-    closePinModal();
-    showToast('✓ 已解鎖講師全場同步控場');
-  } else {
-    showToast('✕ 密碼錯誤');
-  }
-}
-document.getElementById('pinInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') submitPin();
-});
-
-function toggleFullscreen() {
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
-  else document.exitFullscreen?.();
-}
-
-// Presenter Remote & Keyboard State Machine
-window.addEventListener('keydown', (e) => {
-  if (document.getElementById('pinModal').classList.contains('show')) {
-    if (e.key === 'Escape') closePinModal();
-    return;
-  }
-  if (e.key === 'Escape') {
-    toggleOverview(false);
-    return;
-  }
-  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
-    e.preventDefault();
-    stageAction('next');
-  } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
-    e.preventDefault();
-    stageAction('prev');
-  } else {
-    const k = e.key.toLowerCase();
-    if (k === 'q') stageAction('toggleQr');
-    else if (k === 'o') toggleOverview();
-    else if (k === 'r') stageAction('reload');
-    else if (k === 'b') stageAction('burst', { count: 30 });
-    else if (k === 'f') toggleFullscreen();
-    else if (['1', '2', '3', '4', '5'].includes(k)) {
-      stageAction('adjust', { optNum: Number(k), delta: 1 });
+      }
+      modal.classList.toggle('show', show);
     }
-  }
-});
-</script>
+
+    function openPinModal() {
+      document.getElementById('pinModal').classList.add('show');
+      setTimeout(() => document.getElementById('pinInput').focus(), 50);
+    }
+    function closePinModal() {
+      document.getElementById('pinModal').classList.remove('show');
+    }
+    async function submitPin() {
+      const val = document.getElementById('pinInput').value.trim();
+      if (!val) return;
+      const r = await fetch(`/api/admin/login?room=${encodeURIComponent(roomId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId, password: val }),
+      });
+      if (r.ok) {
+        presenterToken = val;
+        localStorage.setItem('sdi_stage_token_' + roomId, val);
+        closePinModal();
+        showToast('✓ 已解鎖講師全場同步控場');
+      } else {
+        showToast('✕ 密碼錯誤');
+      }
+    }
+    document.getElementById('pinInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitPin();
+    });
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+
+    // Presenter Remote & Keyboard State Machine
+    window.addEventListener('keydown', (e) => {
+      if (document.getElementById('pinModal').classList.contains('show')) {
+        if (e.key === 'Escape') closePinModal();
+        return;
+      }
+      if (e.key === 'Escape') {
+        toggleOverview(false);
+        return;
+      }
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
+        e.preventDefault();
+        stageAction('next');
+      } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
+        e.preventDefault();
+        stageAction('prev');
+      } else {
+        const k = e.key.toLowerCase();
+        if (k === 'q') stageAction('toggleQr');
+        else if (k === 'o') toggleOverview();
+        else if (k === 'r') stageAction('reload');
+        else if (k === 'b') stageAction('burst', { count: 30 });
+        else if (k === 'f') toggleFullscreen();
+        else if (['1', '2', '3', '4', '5'].includes(k)) {
+          stageAction('adjust', { optNum: Number(k), delta: 1 });
+        }
+      }
+    });
+  </script>
 </body>
+
 </html>
