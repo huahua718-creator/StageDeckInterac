@@ -534,7 +534,7 @@ export class MemoryRoomStore {
         const samples = ['準時下班！', '少一點公文', '陪孩子吃晚餐', '多一點備課靈感', '優雅生活✨'];
         b.totalVotes++;
         b.blessings.push({ id: fakeId, text: samples[i % samples.length], ts: Date.now() });
-        if (b.blessings.length > 300) b.blessings.shift();
+        if (b.blessings.length > 1200) b.blessings.shift();
       } else if (cur.mode === 'DANMAKU') {
         if (i < 5) {
           const qs = [
@@ -662,7 +662,7 @@ export class MemoryRoomStore {
         text,
         ts: Date.now(),
       });
-      if (b.blessings.length > 300) b.blessings.shift();
+      if (b.blessings.length > 1200) b.blessings.shift();
       room.session.version++;
       this._notify(room.roomId, 'data');
       return { ok: true, message: '已點亮願景燈火！' };
@@ -697,7 +697,7 @@ export class MemoryRoomStore {
           avgX: b.totalVotes > 0 ? Math.round((b.sumX / b.totalVotes) * 10) / 10 : 50,
           avgY: b.totalVotes > 0 ? Math.round((b.sumY / b.totalVotes) * 10) / 10 : 50,
           recentPoints: b.points.slice(-600),
-          recentBlessings: b.blessings.slice(-40),
+          recentBlessings: b.blessings.slice(-1200),
           messages: b.messages.filter((m) => !m.hidden).slice(-80),
           spotlightId: b.spotlightId,
         }
@@ -1205,7 +1205,7 @@ export class UpstashRedisRoomStore {
       }
       cmds.push(['HINCRBY', rk, 'totalVotes', count]);
       cmds.push(['RPUSH', k.blessings(cur.order), ...items]);
-      cmds.push(['LTRIM', k.blessings(cur.order), -300, -1]);
+      cmds.push(['LTRIM', k.blessings(cur.order), -1200, -1]);
       cmds.push(['EXPIRE', k.blessings(cur.order), this.roomTtlSec]);
     } else if (cur.mode === 'DANMAKU') {
       const qs = [
@@ -1358,7 +1358,7 @@ export class UpstashRedisRoomStore {
         ['HINCRBY', rk, 'totalVotes', 1],
         ['EXPIRE', rk, this.roomTtlSec],
         ['RPUSH', k.blessings(cur.order), JSON.stringify(item)],
-        ['LTRIM', k.blessings(cur.order), -300, -1],
+        ['LTRIM', k.blessings(cur.order), -1200, -1],
         ['EXPIRE', k.blessings(cur.order), this.roomTtlSec],
       ]);
       return { ok: true, message: '已點亮願景燈火！' };
@@ -1395,7 +1395,7 @@ export class UpstashRedisRoomStore {
     const [rawHash, rawPts, rawBless, rawMsgs, rawHidden] = await this._pipeline([
       ['HGETALL', k.resp(cur.order)],
       ['LRANGE', k.points(cur.order), -600, -1],
-      ['LRANGE', k.blessings(cur.order), -40, -1],
+      ['LRANGE', k.blessings(cur.order), -1200, -1],
       ['LRANGE', k.messages(cur.order), -200, -1],
       ['SMEMBERS', k.hidden(cur.order)],
     ]);

@@ -464,8 +464,7 @@ let spectrumSand = [], seenSpectrumInit = false, seenSpectrumLeft = 0, seenSpect
 let spectrumLeftLerp = 0, spectrumRightLerp = 0;
 const quadParticles = [];
 let seenQuadCount = 0;
-const treeLeaves = [], treeBeams = [];
-let seenTreeCount = 0;
+const treeLeaves = [], treeBeams = [], seenTreeIds = new Set();
 const danmakuItems = [], seenDanmakuIds = new Set();
 
 const stars = Array.from({ length: 75 }, () => ({
@@ -545,7 +544,7 @@ function resetVisualCaches(slideId) {
   spectrumSand = []; seenSpectrumInit = false; seenSpectrumLeft = 0; seenSpectrumRight = 0;
   spectrumLeftLerp = 0; spectrumRightLerp = 0;
   quadParticles.length = 0; seenQuadCount = 0;
-  treeLeaves.length = 0; treeBeams.length = 0; seenTreeCount = 0;
+  treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear();
   danmakuItems.length = 0; seenDanmakuIds.clear();
 }
 
@@ -628,18 +627,24 @@ function syncVisualData(s) {
     if (quadParticles.length > 800) quadParticles.splice(0, quadParticles.length - 800);
   } else if (s.mode === 'TREE') {
     const bl = st.recentBlessings || [];
-    if (bl.length < seenTreeCount) { treeLeaves.length = 0; seenTreeCount = 0; }
-    for (let i = seenTreeCount; i < bl.length; i++) {
-      const angle = -Math.PI + Math.random() * Math.PI;
-      const dist = 40 + Math.random() * Math.min(W, H) * 0.25;
-      treeBeams.push({
-        x: W / 2 + (Math.random() - 0.5) * 240, y: H * 0.92,
-        tx: W / 2 + Math.cos(angle) * dist * 1.15,
-        ty: H * 0.44 + Math.sin(angle) * dist * 0.72,
-        p: 0, color: COLORS[i % COLORS.length], text: bl[i].text,
+    if (bl.length === 0) {
+      treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear();
+    } else {
+      bl.forEach((b, idx) => {
+        const key = b.id || `${idx}_${b.text}`;
+        if (!seenTreeIds.has(key)) {
+          seenTreeIds.add(key);
+          const angle = -Math.PI + Math.random() * Math.PI;
+          const dist = 40 + Math.random() * Math.min(W, H) * 0.28;
+          treeBeams.push({
+            x: W / 2 + (Math.random() - 0.5) * 240, y: H * 0.92,
+            tx: W / 2 + Math.cos(angle) * dist * 1.18,
+            ty: H * 0.44 + Math.sin(angle) * dist * 0.74,
+            p: 0, color: COLORS[seenTreeIds.size % COLORS.length], text: b.text,
+          });
+        }
       });
     }
-    seenTreeCount = bl.length;
   } else if (s.mode === 'DANMAKU') {
     const msgs = st.messages || [];
     for (const m of msgs) {
@@ -1695,26 +1700,38 @@ function drawTreeMode(s) {
     ctx.fillStyle = b.color;
     ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
     if (b.p >= 1) {
-      treeLeaves.push({ x: b.tx, y: b.ty, color: b.color, text: b.text, r: 0, maxR: 8 + Math.random() * 7 });
+      treeLeaves.push({ x: b.tx, y: b.ty, color: b.color, text: b.text, r: 0, maxR: 5.5 + Math.random() * 6 });
+      if (treeLeaves.length > 1200) treeLeaves.splice(0, treeLeaves.length - 1200);
       treeBeams.splice(i, 1);
     }
   }
 
+  // Fast 1,200-leaf halo + core draw without per-leaf shadowBlur overhead
+  ctx.save();
   for (let i = 0; i < treeLeaves.length; i++) {
     const lf = treeLeaves[i];
-    lf.r += (lf.maxR - lf.r) * 0.1;
-    ctx.save();
-    ctx.shadowColor = lf.color; ctx.shadowBlur = 18;
+    lf.r += (lf.maxR - lf.r) * 0.12;
+    ctx.globalAlpha = 0.22;
     ctx.fillStyle = lf.color;
+    ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r * 1.85, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.92;
     ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    if (i >= treeLeaves.length - 8 && lf.text) {
-      ctx.fillStyle = light ? '#0f172a' : 'rgba(248,250,252,.9)';
-      ctx.font = '700 14px "Noto Sans TC",sans-serif';
-      ctx.textAlign = 'center';
+  }
+  ctx.globalAlpha = 1;
+  ctx.font = '700 14px "Noto Sans TC",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  for (let i = Math.max(0, treeLeaves.length - 8); i < treeLeaves.length; i++) {
+    const lf = treeLeaves[i];
+    if (lf.text) {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = light ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.85)';
+      ctx.strokeText(lf.text, lf.x, lf.y - lf.r - 8);
+      ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
       ctx.fillText(lf.text, lf.x, lf.y - lf.r - 8);
     }
   }
+  ctx.restore();
 }
 
 function drawDanmakuMode() {

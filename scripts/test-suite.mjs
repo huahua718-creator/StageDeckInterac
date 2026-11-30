@@ -255,6 +255,20 @@ async function runTests() {
         body: JSON.stringify({ roomId: 'testroom', slideId, uuid: 'http_u1', payload }),
       });
       assert.equal(vRes.status, 200);
+      if (mode === 'TREE') {
+        const extraTree = await Promise.all(
+          Array.from({ length: 60 }, (_, ti) =>
+            fetch(`${base}/api/vote?room=testroom`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ roomId: 'testroom', slideId, uuid: `tree_extra_${ti}`, payload: { text: `光點${ti}` } }),
+            }).then((r) => r.json())
+          )
+        );
+        assert.ok(extraTree.every((x) => x.ok));
+        const tStage = await (await fetch(`${base}/api/stage-state?room=testroom`)).json();
+        assert.equal(tStage.stats.recentBlessings.length, 61, 'TREE should return >40 recentBlessings (up to 1200)');
+      }
     }
 
     // Test Visual Deck Editor (batchSlides, upsert, move, delete, export-csv, upload-media)
