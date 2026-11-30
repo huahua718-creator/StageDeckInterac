@@ -1685,32 +1685,33 @@ function buildTreeBranchSlots() {
     const nx = x + Math.cos(ang) * len;
     const ny = y + Math.sin(ang) * len;
     if (depth <= 4) {
-      // Fork gaps directly between child branches + alongside twigs
+      // Fork gaps directly between child branches + lateral pockets between twigs
+      const perpX = Math.cos(ang + Math.PI / 2), perpY = Math.sin(ang + Math.PI / 2);
+      for (const frac of [0.35, 0.72]) {
+        const bx = x + (nx - x) * frac, by = y + (ny - y) * frac;
+        const spread = Math.max(16, len * 0.34);
+        candidates.push({ x: bx + perpX * spread, y: by + perpY * spread });
+        candidates.push({ x: bx - perpX * spread, y: by - perpY * spread });
+      }
       if (depth >= 2) {
-        for (const t of [0.34, 0.68, 0.98]) {
-          for (const aOff of [-0.16, 0, 0.16]) {
+        for (const t of [0.35, 0.7, 1.05, 1.38]) {
+          for (const aOff of [-0.24, 0, 0.24]) {
             const d = len * 0.72 * t;
-            const px = nx + Math.cos(ang + aOff) * d;
-            const py = ny + Math.sin(ang + aOff) * d;
-            candidates.push({ x: px, y: py });
+            candidates.push({
+              x: nx + Math.cos(ang + aOff) * d,
+              y: ny + Math.sin(ang + aOff) * d,
+            });
           }
         }
       } else {
-        // Outer twig tips & between-twig pockets
-        for (const aOff of [-0.24, 0, 0.24]) {
-          candidates.push({
-            x: nx + Math.cos(ang + aOff) * (len * 0.42),
-            y: ny + Math.sin(ang + aOff) * (len * 0.42),
-          });
+        for (const aOff of [-0.32, -0.1, 0.1, 0.32]) {
+          for (const mult of [0.38, 0.78]) {
+            candidates.push({
+              x: nx + Math.cos(ang + aOff) * (len * mult),
+              y: ny + Math.sin(ang + aOff) * (len * mult),
+            });
+          }
         }
-        candidates.push({
-          x: (x + nx) * 0.5 + Math.cos(ang + Math.PI / 2) * 14,
-          y: (y + ny) * 0.5 + Math.sin(ang + Math.PI / 2) * 14,
-        });
-        candidates.push({
-          x: (x + nx) * 0.5 - Math.cos(ang + Math.PI / 2) * 14,
-          y: (y + ny) * 0.5 - Math.sin(ang + Math.PI / 2) * 14,
-        });
       }
     }
     walk(nx, ny, len * 0.72, ang - 0.42, depth - 1);
@@ -1728,7 +1729,7 @@ function buildTreeBranchSlots() {
     .sort((a, b) => a.score - b.score);
 
   const chosen = [];
-  for (const minGap of [Math.min(W, H) * 0.032, Math.min(W, H) * 0.024, Math.min(W, H) * 0.015, 6]) {
+  for (const minGap of [Math.min(W, H) * 0.028, Math.min(W, H) * 0.022, Math.min(W, H) * 0.017, 10]) {
     for (const c of ordered) {
       if (chosen.length >= 100) break;
       if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= minGap)) {
