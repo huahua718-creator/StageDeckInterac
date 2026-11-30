@@ -85,6 +85,7 @@ async function runTests() {
   assert.ok(seaPkg.deck.every((s) => Boolean(s.speakerNote)), 'All sea slides should keep speakerNote');
   assert.equal(seaPkg.deck[10].mode, 'QUADRANT');
   assert.equal(seaPkg.deck[11].mode, 'TREE');
+  assert.deepEqual(seaPkg.deck[11].options.map((o) => o.label), ['安全', '升學', '自律', '快樂', '距離']);
 
   const jsonPkg = loadDeckFromCsvTexts({
     deckCsv: JSON.stringify({

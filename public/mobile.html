@@ -861,7 +861,12 @@
           else html += `<div class="msg info">⏸ 本題已截止</div>`;
         } else if (state.mode === 'TREE') {
           if (!voted && !locked) {
-            html += `<input id="treeTxt" type="text" maxlength="20" placeholder="寫下短句（限20字，可留空直接注入能量）">
+            const quickOpts = (state.options && state.options.length >= 2) ? state.options : [];
+            if (quickOpts.length) {
+              html += `<div style="font-size:13px;font-weight:800;color:var(--muted);margin-bottom:8px">⚡ 快捷選項（點擊填入，或下方自行輸入）：</div>
+        <div class="tags">${quickOpts.map(o => `<button type="button" class="tag" data-tree-quick="${esc(o.label)}">${esc(o.label)}</button>`).join('')}</div>`;
+            }
+            html += `<input id="treeTxt" type="text" maxlength="20" placeholder="${quickOpts.length ? '點擊上方快捷選項，或自行輸入關鍵字（限20字）' : '寫下短句（限20字，可留空直接注入能量）'}">
         <button id="treeSend" class="btn">🌟 注入能量・點亮願景樹</button>`;
           } else if (voted) html += `<div class="msg ok">✨ 感謝注入能量！「${esc(voted.text)}」</div>`;
           else html += `<div class="msg info">⏸ 本題已截止</div>`;
@@ -938,10 +943,24 @@
         };
       }
 
-      const treeSend = $('treeSend');
+      const treeTxt = $('treeTxt'), treeSend = $('treeSend');
+      const quickBtns = $('app').querySelectorAll('[data-tree-quick]');
+      if (quickBtns.length && treeTxt) {
+        const syncQuick = () => {
+          const val = treeTxt.value.trim();
+          quickBtns.forEach(b => b.classList.toggle('active', b.dataset.treeQuick === val));
+        };
+        quickBtns.forEach(b => {
+          b.onclick = () => {
+            treeTxt.value = b.dataset.treeQuick;
+            syncQuick();
+          };
+        });
+        treeTxt.oninput = syncQuick;
+      }
       if (treeSend) treeSend.onclick = async () => {
         treeSend.disabled = true;
-        const text = ($('treeTxt').value || '').trim().slice(0, 20) || '點亮願景燈火 ✨';
+        const text = (treeTxt?.value || '').trim().slice(0, 20) || '點亮願景燈火 ✨';
         const r = await postVote({ text });
         if (r.ok || r.code === 'DUPLICATE') { setVoted(state.slideId, { text }); lastRenderKey = ''; render(); }
         else { alert(r.message); treeSend.disabled = false; }
