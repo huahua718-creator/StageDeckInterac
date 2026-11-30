@@ -465,6 +465,7 @@ let spectrumLeftLerp = 0, spectrumRightLerp = 0;
 const quadParticles = [];
 let seenQuadCount = 0;
 const treeLeaves = [], treeBeams = [], seenTreeIds = new Set();
+let treeSkyGlow = 0, cachedTreeSlotsKey = '', cachedTreeSlots = [];
 const danmakuItems = [], seenDanmakuIds = new Set();
 
 const stars = Array.from({ length: 75 }, () => ({
@@ -545,6 +546,7 @@ function resetVisualCaches(slideId) {
   spectrumLeftLerp = 0; spectrumRightLerp = 0;
   quadParticles.length = 0; seenQuadCount = 0;
   treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear();
+  treeSkyGlow = 0; cachedTreeSlotsKey = '';
   danmakuItems.length = 0; seenDanmakuIds.clear();
 }
 
@@ -628,19 +630,19 @@ function syncVisualData(s) {
   } else if (s.mode === 'TREE') {
     const bl = st.recentBlessings || [];
     if (bl.length === 0) {
-      treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear();
+      treeLeaves.length = 0; treeBeams.length = 0; seenTreeIds.clear(); treeSkyGlow = 0;
     } else {
       bl.forEach((b, idx) => {
         const key = b.id || `${idx}_${b.text}`;
         if (!seenTreeIds.has(key)) {
+          const slotIdx = seenTreeIds.size;
           seenTreeIds.add(key);
-          const angle = -Math.PI + Math.random() * Math.PI;
-          const dist = 40 + Math.random() * Math.min(W, H) * 0.28;
+          const pt = getTreeTargetPoint(slotIdx);
           treeBeams.push({
-            x: W / 2 + (Math.random() - 0.5) * 240, y: H * 0.92,
-            tx: W / 2 + Math.cos(angle) * dist * 1.18,
-            ty: H * 0.44 + Math.sin(angle) * dist * 0.74,
-            p: 0, color: COLORS[seenTreeIds.size % COLORS.length], text: b.text,
+            x: W / 2 + (Math.random() - 0.5) * 200, y: H * 0.92,
+            tx: pt.x, ty: pt.y, kind: pt.kind, slotIdx,
+            phase: (slotIdx * 1.37) % (Math.PI * 2),
+            p: 0, color: COLORS[slotIdx % COLORS.length], text: b.text,
           });
         }
       });
@@ -1669,11 +1671,132 @@ function drawQuadrantMode(s) {
   }
 }
 
-function drawTreeMode(s) {
+function buildTreeBranchSlots() {
+  const key = `${W}|${H}`;
+  if (cachedTreeSlotsKey === key && cachedTreeSlots.length === 100) return cachedTreeSlots;
+  cachedTreeSlotsKey = key;
+
+  const cx = W / 2, baseY = H * 0.9;
+  const initLen = Math.min(W, H) * 0.18;
+  const candidates = [];
+
+  const walk = (x, y, len, ang, depth) => {
+    if (depth === 0) return;
+    const nx = x + Math.cos(ang) * len;
+    const ny = y + Math.sin(ang) * len;
+    if (depth <= 4) {
+      // Fork gaps directly between child branches + alongside twigs
+      if (depth >= 2) {
+        for (const t of [0.34, 0.68, 0.98]) {
+          for (const aOff of [-0.16, 0, 0.16]) {
+            const d = len * 0.72 * t;
+            const px = nx + Math.cos(ang + aOff) * d;
+            const py = ny + Math.sin(ang + aOff) * d;
+            candidates.push({ x: px, y: py });
+          }
+        }
+      } else {
+        // Outer twig tips & between-twig pockets
+        for (const aOff of [-0.24, 0, 0.24]) {
+          candidates.push({
+            x: nx + Math.cos(ang + aOff) * (len * 0.42),
+            y: ny + Math.sin(ang + aOff) * (len * 0.42),
+          });
+        }
+        candidates.push({
+          x: (x + nx) * 0.5 + Math.cos(ang + Math.PI / 2) * 14,
+          y: (y + ny) * 0.5 + Math.sin(ang + Math.PI / 2) * 14,
+        });
+        candidates.push({
+          x: (x + nx) * 0.5 - Math.cos(ang + Math.PI / 2) * 14,
+          y: (y + ny) * 0.5 - Math.sin(ang + Math.PI / 2) * 14,
+        });
+      }
+    }
+    walk(nx, ny, len * 0.72, ang - 0.42, depth - 1);
+    walk(nx, ny, len * 0.72, ang + 0.42, depth - 1);
+  };
+  walk(cx, baseY, initLen, -Math.PI / 2, 5);
+
+  // Deterministic balanced ordering across the canopy so spots spread symmetrically
+  const ordered = candidates
+    .map((p, i) => ({
+      x: p.x,
+      y: Math.max(175, Math.min(H * 0.80, p.y)),
+      score: ((i * 73) % 997) / 997,
+    }))
+    .sort((a, b) => a.score - b.score);
+
+  const chosen = [];
+  for (const minGap of [Math.min(W, H) * 0.032, Math.min(W, H) * 0.024, Math.min(W, H) * 0.015, 6]) {
+    for (const c of ordered) {
+      if (chosen.length >= 100) break;
+      if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= minGap)) {
+        chosen.push({ x: c.x, y: c.y });
+      }
+    }
+    if (chosen.length >= 100) break;
+  }
+  cachedTreeSlots = chosen.slice(0, 100);
+  return cachedTreeSlots;
+}
+
+function getTreeTargetPoint(slotIdx) {
+  if (slotIdx < 100) {
+    const slots = buildTreeBranchSlots();
+    const s = slots[slotIdx % slots.length];
+    return { x: s.x, y: s.y, kind: 'branch' };
+  }
+  // >100: Quasi-random starry sky outside the tree canopy
+  const k = slotIdx - 99;
+  const cx = W / 2, canopyY = H * 0.56;
+  const canopyRx = Math.min(W, H) * 0.30;
+  const canopyRy = Math.min(W, H) * 0.27;
+  const minY = 165, maxY = H - 50, padX = 36;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const u = ((k + attempt * 17) * 0.6180339887) % 1;
+    const v = ((k + attempt * 29) * 0.7548776662) % 1;
+    let x = padX + u * (W - padX * 2);
+    let y = minY + v * (maxY - minY);
+    const inCanopy = Math.hypot((x - cx) / canopyRx, (y - canopyY) / canopyRy) < 1;
+    const onTrunk = Math.abs(x - cx) < 55 && y > canopyY;
+    if (!inCanopy && !onTrunk) {
+      return { x, y, kind: 'sky' };
+    }
+    // Push outside canopy toward nearest side sky
+    x = x < cx ? Math.max(padX, cx - canopyRx * (1.06 + u * 0.8)) : Math.min(W - padX, cx + canopyRx * (1.06 + u * 0.8));
+    if (x > padX && x < W - padX) return { x, y, kind: 'sky' };
+  }
+  return { x: padX + ((k * 97) % Math.max(100, W - padX * 2)), y: minY + ((k * 53) % 120), kind: 'sky' };
+}
+
+function drawTreeMode(s, t = 0) {
   const light = isLightTheme();
   const cx = W / 2, baseY = H * 0.9;
   const total = s.stats?.totalVotes || 0;
+  const dotCount = Math.max(total, treeLeaves.length);
   const glow = Math.min(1, total / 25);
+
+  // Beyond 100 dots: progressively illuminate the starry sky & background
+  const targetSky = dotCount > 100 ? Math.min(1, (dotCount - 100) / 240) : 0;
+  treeSkyGlow += (targetSky - treeSkyGlow) * 0.04;
+
+  if (treeSkyGlow > 0.005) {
+    ctx.save();
+    const skyGrad = ctx.createRadialGradient(cx, H * 0.42, 40, cx, H * 0.48, Math.max(W, H) * 0.82);
+    if (light) {
+      skyGrad.addColorStop(0, `rgba(251, 191, 36, ${0.26 * treeSkyGlow})`);
+      skyGrad.addColorStop(0.5, `rgba(16, 185, 129, ${0.15 * treeSkyGlow})`);
+      skyGrad.addColorStop(1, `rgba(56, 189, 248, ${0.14 * treeSkyGlow})`);
+    } else {
+      skyGrad.addColorStop(0, `rgba(250, 204, 21, ${0.22 * treeSkyGlow})`);
+      skyGrad.addColorStop(0.45, `rgba(56, 189, 248, ${0.18 * treeSkyGlow})`);
+      skyGrad.addColorStop(1, `rgba(99, 102, 241, ${0.24 * treeSkyGlow})`);
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.strokeStyle = glow > 0.7 ? '#f59e0b' : (light ? '#64748b' : '#475569');
@@ -1694,42 +1817,77 @@ function drawTreeMode(s) {
 
   for (let i = treeBeams.length - 1; i >= 0; i--) {
     const b = treeBeams[i];
-    b.p += 0.035;
+    b.p += 0.04;
     const x = b.x + (b.tx - b.x) * b.p;
     const y = b.y + (b.ty - b.y) * b.p;
     ctx.fillStyle = b.color;
     ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
     if (b.p >= 1) {
-      treeLeaves.push({ x: b.tx, y: b.ty, color: b.color, text: b.text, r: 0, maxR: 5.5 + Math.random() * 6 });
+      const isSky = b.kind === 'sky';
+      treeLeaves.push({
+        x: b.tx, y: b.ty, kind: b.kind || 'branch',
+        phase: b.phase || 0, color: b.color, text: b.text,
+        r: 0, maxR: isSky ? (3.6 + (b.slotIdx % 3) * 1.1) : (6.2 + (b.slotIdx % 3) * 1.2),
+      });
       if (treeLeaves.length > 1200) treeLeaves.splice(0, treeLeaves.length - 1200);
       treeBeams.splice(i, 1);
     }
   }
 
-  // Fast 1,200-leaf halo + core draw without per-leaf shadowBlur overhead
+  // Draw branch blossom dots (1..100) and twinkling sky stars (101..1200) cleanly at 60FPS
   ctx.save();
   for (let i = 0; i < treeLeaves.length; i++) {
     const lf = treeLeaves[i];
     lf.r += (lf.maxR - lf.r) * 0.12;
-    ctx.globalAlpha = 0.22;
-    ctx.fillStyle = lf.color;
-    ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r * 1.85, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.92;
-    ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r, 0, Math.PI * 2); ctx.fill();
+    if (lf.kind === 'sky') {
+      const tw = 0.7 + 0.3 * Math.sin(t * 0.07 + lf.phase);
+      const sr = lf.r * tw;
+      ctx.globalAlpha = 0.25 * tw;
+      ctx.fillStyle = light ? '#f59e0b' : lf.color;
+      ctx.beginPath(); ctx.arc(lf.x, lf.y, sr * 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.95 * tw;
+      ctx.fillStyle = light ? '#d97706' : '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(lf.x, lf.y - sr * 1.45);
+      ctx.lineTo(lf.x + sr * 0.4, lf.y - sr * 0.4);
+      ctx.lineTo(lf.x + sr * 1.45, lf.y);
+      ctx.lineTo(lf.x + sr * 0.4, lf.y + sr * 0.4);
+      ctx.lineTo(lf.x, lf.y + sr * 1.45);
+      ctx.lineTo(lf.x - sr * 0.4, lf.y + sr * 0.4);
+      ctx.lineTo(lf.x - sr * 1.45, lf.y);
+      ctx.lineTo(lf.x - sr * 0.4, lf.y - sr * 0.4);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = lf.color;
+      ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r * 1.75, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.94;
+      ctx.beginPath(); ctx.arc(lf.x, lf.y, lf.r, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
   ctx.font = '700 14px "Noto Sans TC",sans-serif';
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  for (let i = Math.max(0, treeLeaves.length - 8); i < treeLeaves.length; i++) {
+  for (let i = Math.max(0, treeLeaves.length - 5); i < treeLeaves.length; i++) {
     const lf = treeLeaves[i];
     if (lf.text) {
       ctx.lineWidth = 4;
-      ctx.strokeStyle = light ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.85)';
+      ctx.strokeStyle = light ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.85)';
       ctx.strokeText(lf.text, lf.x, lf.y - lf.r - 8);
       ctx.fillStyle = light ? '#0f172a' : '#f8fafc';
       ctx.fillText(lf.text, lf.x, lf.y - lf.r - 8);
     }
+  }
+  if (dotCount > 100) {
+    ctx.font = '800 16px "Noto Sans TC",sans-serif';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = light ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.85)';
+    const msg = `✨ 樹冠已點滿 100 顆，已繼續點亮 ${dotCount - 100} 顆星空（共 ${dotCount} 顆）`;
+    ctx.strokeText(msg, cx, H - 20);
+    ctx.fillStyle = light ? '#b45309' : '#fde047';
+    ctx.fillText(msg, cx, H - 20);
   }
   ctx.restore();
 }
@@ -1764,7 +1922,7 @@ function loop() {
     else if (state.mode === 'SPECTRUM') drawSpectrumMode(state);
     else if (state.mode === 'MYTH') drawMythMode(state, tick);
     else if (state.mode === 'QUADRANT') drawQuadrantMode(state);
-    else if (state.mode === 'TREE') drawTreeMode(state);
+    else if (state.mode === 'TREE') drawTreeMode(state, tick);
     else if (state.mode === 'DANMAKU') drawDanmakuMode();
   }
   if (state) renderSlideDOM(state);
@@ -1883,7 +2041,8 @@ function offlineAction(action, extra = {}) {
         state.stats.recentPoints.push({ x: 20 + Math.random() * 60, y: 20 + Math.random() * 60 });
         state.stats.totalVotes++;
       } else if (state.mode === 'TREE') {
-        state.stats.recentBlessings.push({ id: 'off_' + i, text: '離線演示 ✨' });
+        if (!state.stats.recentBlessings) state.stats.recentBlessings = [];
+        state.stats.recentBlessings.push({ id: `off_${Date.now()}_${i}`, text: '離線演示 ✨' });
         state.stats.totalVotes++;
       }
     }
