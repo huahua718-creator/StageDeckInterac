@@ -212,6 +212,15 @@ canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1}
 
 /* Layout: MEDIA */
 .layout-media{display:flex;flex-direction:column;height:calc(100vh - 170px);justify-content:center}
+.media-qr-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.45fr .85fr;gap:28px;align-items:stretch}
+@media(max-width:960px){.media-qr-grid{grid-template-columns:1fr}}
+.media-qr-card{
+  background:var(--surface-strong);border:2px solid var(--primary-border);
+  border-radius:26px;padding:24px;text-align:center;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.media-qr-box{background:#fff;padding:16px;border-radius:22px;display:inline-block;box-shadow:0 12px 34px rgba(0,0,0,.16)}
+.media-qr-box img{width:min(320px,38vh);height:min(320px,38vh);display:block}
 .media-frame{
   flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
   background:var(--surface);border:1px solid var(--border);border-radius:24px;
@@ -618,11 +627,12 @@ function renderSlideDOM(s) {
   const key = `${s.slideId}|${s.mode}|${s.layout}|${s.subStep}|${s.title}|${s.body}|${s.mediaUrl}|${s.diagramCode || ''}|${JSON.stringify(s.linksSpec || '')}`;
   const isSlide = s.mode === 'SLIDE';
 
-  // Floating QR visibility: hide automatically on COVER (which has large QR card) unless user explicitly toggled on non-cover
+  // Floating QR visibility: hide automatically on COVER or MEDIA+JOIN_QR (which render large QR card)
   const qrFloat = document.getElementById('qrFloat');
   const displayUrl = s.config?.join_url_display || joinUrl;
   document.getElementById('qrFloatLabel').textContent = s.config?.join_url_display || '掃碼加入互動';
-  const showFloatQr = Boolean(s.qrVisible) && !(isSlide && s.layout === 'COVER');
+  const isBigJoinQrMedia = isSlide && s.layout === 'MEDIA' && /^JOIN_QR\b/i.test(String(s.body || '').trim());
+  const showFloatQr = Boolean(s.qrVisible) && !(isSlide && s.layout === 'COVER') && !isBigJoinQrMedia;
   qrFloat.classList.toggle('hidden', !showFloatQr);
 
   // HUD pills
@@ -750,14 +760,31 @@ function renderSlideDOM(s) {
         <div class="layout-split-grid">${renderCol(left, false)}${renderCol(right, true)}</div>
       </div>`;
   } else if (layout === 'MEDIA') {
+    const rawBody = String(s.body || '').trim();
+    const showJoinQr = /^JOIN_QR\b/i.test(rawBody);
+    const cleanBody = rawBody.replace(/^JOIN_QR\s*(?:\|\s*)?/i, '').trim();
+    const qrSrc = '/api/qr.svg?url=' + encodeURIComponent(joinUrl);
     innerEl.innerHTML = `
       <div class="layout-media">
         <h1 class="slide-h" style="font-size:clamp(24px,2.5vw,38px)">${esc(s.title)}</h1>
         ${s.subtitle ? `<p class="slide-sub" style="margin-bottom:16px">${esc(s.subtitle)}</p>` : ''}
-        <div class="media-frame">
-          ${s.mediaUrl ? `<img src="${esc(s.mediaUrl)}" alt="${esc(s.title)}">` : '<span style="color:var(--muted)">尚未設定 media_url</span>'}
-        </div>
-        ${s.body ? `<div class="media-caption">${esc(s.body)}</div>` : ''}
+        ${showJoinQr ? `
+          <div class="media-qr-grid">
+            <div class="media-frame">
+              ${s.mediaUrl ? `<img src="${esc(s.mediaUrl)}" alt="${esc(s.title)}">` : '<span style="color:var(--muted)">尚未設定 media_url</span>'}
+            </div>
+            <div class="media-qr-card">
+              <div class="media-qr-box"><img src="${qrSrc}" alt="家長手機加入 QR Code"></div>
+              <div class="cover-qr-label">📱 家長手機掃碼加入互動</div>
+              <div class="cover-qr-url">${esc(displayUrl)}</div>
+            </div>
+          </div>
+        ` : `
+          <div class="media-frame">
+            ${s.mediaUrl ? `<img src="${esc(s.mediaUrl)}" alt="${esc(s.title)}">` : '<span style="color:var(--muted)">尚未設定 media_url</span>'}
+          </div>
+        `}
+        ${cleanBody ? `<div class="media-caption">${esc(cleanBody)}</div>` : ''}
       </div>`;
   } else if (layout === 'DIAGRAM') {
     innerEl.innerHTML = `

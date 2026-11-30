@@ -77,7 +77,12 @@ async function runTests() {
   assert.equal(seaPkg.deck.length, 12);
   assert.equal(seaPkg.deck[0].layout, 'MEDIA');
   assert.equal(seaPkg.deck[0].mediaUrl, '/assets/sea-cover-1.webp');
+  assert.ok(seaPkg.deck[1].body.startsWith('JOIN_QR'));
   assert.equal(seaPkg.deck[5].mode, 'MYTH');
+  assert.equal(seaPkg.deck[5].options.length, 2);
+  assert.equal(seaPkg.deck[5].correctOpt, 'opt_1');
+  assert.equal(seaPkg.deck[5].timerSec, 25);
+  assert.ok(seaPkg.deck.every((s) => Boolean(s.speakerNote)), 'All sea slides should keep speakerNote');
   assert.equal(seaPkg.deck[10].mode, 'QUADRANT');
   assert.equal(seaPkg.deck[11].mode, 'TREE');
 

@@ -779,7 +779,8 @@
           html += blk(l, '左側觀點') + blk(r, '右側觀點');
         } else if (layout === 'MEDIA') {
           if (state.mediaUrl) html += `<img class="media-img" src="${esc(state.mediaUrl)}" alt="簡報圖解">`;
-          if (state.body) html += `<p class="sub" style="margin-top:10px">${esc(state.body)}</p>`;
+          const mediaCaption = String(state.body || '').replace(/^JOIN_QR\s*(?:\|\s*)?/i, '').trim();
+          if (mediaCaption) html += `<p class="sub" style="margin-top:10px">${esc(mediaCaption)}</p>`;
         } else if (layout === 'DIAGRAM') {
           html += `<div class="msg info" style="text-align:left">📊 本頁包含架構圖解，請觀看大螢幕視覺呈現。</div>`;
           if (state.diagramCode) html += `<pre style="white-space:pre-wrap;font-size:12px;color:var(--muted);padding:10px;border:1px solid var(--border);border-radius:10px;overflow:auto">${esc(state.diagramCode)}</pre>`;
