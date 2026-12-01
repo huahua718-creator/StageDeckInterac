@@ -397,6 +397,36 @@ async function runTests() {
     const handoffStage = await (await fetch(`${base}/api/stage-state?room=${ctx.defaultRoom}`)).json();
     assert.ok(handoffStage.handoffUrls.includes('https://www.canva.com/design/demo123/view'));
 
+    // Move HANDOFF to end and verify 'next' triggers handoffTriggerAt for remote/admin control
+    const curAdminSt = (await (await fetch(`${base}/api/admin/state?room=${ctx.defaultRoom}`, {
+      headers: { 'x-admin-password': ctx.adminPassword },
+    })).json()).state;
+    const lastIdx = curAdminSt.total - 1;
+    await fetch(`${base}/api/admin/deck-edit?room=${ctx.defaultRoom}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({
+        roomId: ctx.defaultRoom,
+        op: 'upsert',
+        afterIndex: lastIdx,
+        jumpToNew: true,
+        slideData: {
+          mode: 'SLIDE',
+          layout: 'HANDOFF',
+          title: '壓軸前往 Canva',
+          body: '前往 | https://www.canva.com/design/demo123/view',
+        },
+      }),
+    });
+    const nextHandoffRes = await fetch(`${base}/api/admin/control?room=${ctx.defaultRoom}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ roomId: ctx.defaultRoom, action: 'next' }),
+    });
+    assert.equal(nextHandoffRes.status, 200);
+    const nextHandoffJson = await nextHandoffRes.json();
+    assert.ok(nextHandoffJson.state.handoffTriggerAt > 0, 'next on final HANDOFF slide should set handoffTriggerAt');
+
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
       const aRes = await fetch(`${base}${asset}`);

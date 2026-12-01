@@ -1265,6 +1265,7 @@
     const preloadedHandoffUrls = new Set();
     const preconnectedOrigins = new Set();
     const handoffWinMap = new Map();
+    let lastSeenHandoffTrigger = null;
 
     function preloadMedia(urls) {
       for (const u of urls || []) {
@@ -2835,6 +2836,18 @@
       preloadHandoffUrls(next.handoffUrls || (next.handoffSpec?.url ? [next.handoffSpec.url] : []));
       syncVisualData(next);
       renderSlideDOM(next);
+      if (lastSeenHandoffTrigger === null) {
+        lastSeenHandoffTrigger = next.handoffTriggerAt || 0;
+      } else if (!isPreview && (next.handoffTriggerAt || 0) > lastSeenHandoffTrigger) {
+        lastSeenHandoffTrigger = next.handoffTriggerAt;
+        if (next.mode === 'SLIDE' && next.layout === 'HANDOFF' && next.handoffSpec?.url) {
+          const existing = handoffWinMap.get(next.handoffSpec.url);
+          if (existing && !existing.closed) {
+            try { existing.focus(); return; } catch { }
+          }
+          location.href = next.handoffSpec.url;
+        }
+      }
     }
 
     // Initial state + SSE or Adaptive Polling
@@ -2956,6 +2969,10 @@
     }
 
     async function stageAction(action, extra = {}) {
+      if (action === 'next' && !isPreview && state?.mode === 'SLIDE' && state?.layout === 'HANDOFF' && state?.handoffSpec?.url) {
+        openOrFocusHandoff(state.handoffSpec.url);
+        if (state.idx >= (state.total || 1) - 1) return;
+      }
       if (offlineMode) return offlineAction(action, extra);
       try {
         const r = await fetch(`/api/stage/control?room=${encodeURIComponent(roomId)}`, {
@@ -3042,10 +3059,6 @@
       }
       if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
         e.preventDefault();
-        if (!isPreview && state?.mode === 'SLIDE' && state?.layout === 'HANDOFF' && state?.handoffSpec?.url && state.idx >= (state.total || 1) - 1) {
-          openOrFocusHandoff(state.handoffSpec.url);
-          return;
-        }
         stageAction('next');
       } else if (e.key === 'Enter' && !isPreview && state?.mode === 'SLIDE' && state?.layout === 'HANDOFF' && state?.handoffSpec?.url && !document.getElementById('overviewModal').classList.contains('show')) {
         e.preventDefault();

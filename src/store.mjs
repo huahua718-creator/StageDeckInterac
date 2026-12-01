@@ -399,6 +399,12 @@ export class MemoryRoomStore {
     if (room.session.currentIndex + 1 < room.deck.length) {
       return this._activateSlide(room, room.session.currentIndex + 1);
     }
+    if (cur.mode === 'SLIDE' && cur.layout === 'HANDOFF' && cur.handoffSpec?.url) {
+      room.session.handoffTriggerAt = Date.now();
+      room.session.version++;
+      this._notify(room.roomId, 'state');
+      return true;
+    }
     return false;
   }
 
@@ -710,6 +716,7 @@ export class MemoryRoomStore {
       correctOpt: cur?.correctOpt || '',
       explanation: cur?.explanation || '',
       qrVisible: room.session.qrVisible,
+      handoffTriggerAt: room.session.handoffTriggerAt || 0,
       deckSource: room.source,
       deckUrl: room.deckUrl,
       configUrl: room.configUrl,
@@ -1035,6 +1042,11 @@ export class UpstashRedisRoomStore {
 
     if (state.session.currentIndex + 1 < state.pkg.deck.length) {
       return this._activateSlide(state, state.session.currentIndex + 1);
+    }
+    if (cur.mode === 'SLIDE' && cur.layout === 'HANDOFF' && cur.handoffSpec?.url) {
+      state.session.handoffTriggerAt = Date.now();
+      await this._saveSession(state.roomId, state.session);
+      return true;
     }
     return false;
   }
@@ -1452,6 +1464,7 @@ export class UpstashRedisRoomStore {
       correctOpt: cur?.correctOpt || '',
       explanation: cur?.explanation || '',
       qrVisible: state.session.qrVisible,
+      handoffTriggerAt: state.session.handoffTriggerAt || 0,
       deckSource: state.pkg.source,
       deckUrl: state.pkg.deckUrl,
       configUrl: state.pkg.configUrl,
@@ -1480,6 +1493,7 @@ export class UpstashRedisRoomStore {
       correctOpt: cur?.correctOpt || '',
       explanation: cur?.explanation || '',
       qrVisible: state.session.qrVisible,
+      handoffTriggerAt: state.session.handoffTriggerAt || 0,
       deckSource: state.pkg.source,
       deckUrl: state.pkg.deckUrl,
       configUrl: state.pkg.configUrl,
