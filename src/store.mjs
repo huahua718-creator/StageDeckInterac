@@ -714,6 +714,7 @@ export class MemoryRoomStore {
       deckUrl: room.deckUrl,
       configUrl: room.configUrl,
       mediaUrls: room.deck.map((s) => s.mediaUrl).filter(Boolean),
+      handoffUrls: room.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'HANDOFF' && s.handoffSpec?.url).map((s) => s.handoffSpec.url),
       deckOverview: room.deck.map((s, index) => ({
         index,
         order: s.order,
@@ -1455,6 +1456,7 @@ export class UpstashRedisRoomStore {
       deckUrl: state.pkg.deckUrl,
       configUrl: state.pkg.configUrl,
       mediaUrls: state.pkg.deck.map((s) => s.mediaUrl).filter(Boolean),
+      handoffUrls: state.pkg.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'HANDOFF' && s.handoffSpec?.url).map((s) => s.handoffSpec.url),
       deckOverview: state.pkg.deck.map((s, index) => ({
         index,
         order: s.order,
@@ -1482,6 +1484,7 @@ export class UpstashRedisRoomStore {
       deckUrl: state.pkg.deckUrl,
       configUrl: state.pkg.configUrl,
       mediaUrls: state.pkg.deck.map((s) => s.mediaUrl).filter(Boolean),
+      handoffUrls: state.pkg.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'HANDOFF' && s.handoffSpec?.url).map((s) => s.handoffSpec.url),
       deckOverview: state.pkg.deck.map((s, index) => ({
         index,
         order: s.order,

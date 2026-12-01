@@ -1163,8 +1163,7 @@
       <button class="ctrl-btn" onclick="stageAction('reload')">🔄 重載 [R]</button>
       <button class="ctrl-btn" onclick="toggleFullscreen()">⛶ 全螢幕 [F]</button>
     </div>
-    <div class="hotkey-hint">簡報筆：[→ / PageDown] 下一步 ｜ [← / PageUp] 上一頁 ｜ [Q] QR ｜ [O] 總覽 ｜ [R] 熱重載 ｜ [1~5] 加票 ｜ [B] 模擬
-      30 人</div>
+    <div class="hotkey-hint">簡報筆：[→ / PageDown] 下一步 ｜ [← / PageUp] 上一頁 ｜ [Q] QR ｜ [O] 總覽 ｜ [R] 熱重載 ｜ [P] 預載簡報 ｜ [1~5] 加票 ｜ [B] 模擬 30 人</div>
   </div>
   <div class="progress-track">
     <div id="progressFill" class="progress-fill"></div>
@@ -1263,12 +1262,77 @@
       if (coverImg) coverImg.src = qrSrc;
     }
 
+    const preloadedHandoffUrls = new Set();
+    const preconnectedOrigins = new Set();
+    const handoffWinMap = new Map();
+
     function preloadMedia(urls) {
       for (const u of urls || []) {
         if (!u || preloadedMedia.has(u)) continue;
         preloadedMedia.add(u);
         const img = new Image();
         img.src = u;
+      }
+    }
+
+    function addHeadHint(rel, href, asAttr = '', cross = false) {
+      const link = document.createElement('link');
+      link.rel = rel;
+      link.href = href;
+      if (asAttr) link.as = asAttr;
+      if (cross) link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    }
+
+    function preloadHandoffUrls(urls) {
+      if (isPreview) return;
+      for (const u of urls || []) {
+        if (!u || preloadedHandoffUrls.has(u)) continue;
+        preloadedHandoffUrls.add(u);
+        try {
+          const origin = new URL(u).origin;
+          if (!preconnectedOrigins.has(origin)) {
+            preconnectedOrigins.add(origin);
+            addHeadHint('dns-prefetch', origin);
+            addHeadHint('preconnect', origin, '', true);
+            if (/canva\./i.test(origin)) {
+              for (const cdn of ['https://www.canva.com', 'https://static.canva.com']) {
+                if (!preconnectedOrigins.has(cdn)) {
+                  preconnectedOrigins.add(cdn);
+                  addHeadHint('dns-prefetch', cdn);
+                  addHeadHint('preconnect', cdn, '', true);
+                }
+              }
+            }
+          }
+          addHeadHint('prefetch', u, 'document');
+        } catch { }
+      }
+    }
+
+    function openOrFocusHandoff(url, { preopen = false } = {}) {
+      if (!url) return;
+      const existing = handoffWinMap.get(url);
+      if (existing && !existing.closed) {
+        if (preopen) {
+          showToast('✓ 外部簡報已在背景分頁預載待命，切至該頁點「前往」免重載');
+          return;
+        }
+        try { existing.focus(); return; } catch { }
+      }
+      const win = window.open(url, 'sdi_handoff_' + roomId);
+      if (win) {
+        handoffWinMap.set(url, win);
+        if (preopen) {
+          try { window.focus(); } catch { }
+          showToast('✓ 已預開外部簡報分頁（未關閉前，待會點「前往」將零重載直接切換）');
+        } else {
+          try { win.focus(); } catch { }
+        }
+      } else if (!preopen) {
+        location.href = url;
+      } else {
+        showToast('⚠ 瀏覽器阻擋彈窗，請手動允許此網站開啟新分頁以啟用預載');
       }
     }
 
@@ -1681,7 +1745,7 @@
       </div>`;
         if (hasUrl && !isPreview) {
           document.getElementById('handoffOpenTabBtn').onclick = () => {
-            window.open(spec.url, '_blank', 'noopener');
+            openOrFocusHandoff(spec.url);
           };
         }
       }
@@ -2768,6 +2832,7 @@
       try { localStorage.setItem('sdi_cached_stage_' + roomId, JSON.stringify(next)); } catch { }
       applyTheme(next.config);
       preloadMedia(next.mediaUrls);
+      preloadHandoffUrls(next.handoffUrls || (next.handoffSpec?.url ? [next.handoffSpec.url] : []));
       syncVisualData(next);
       renderSlideDOM(next);
     }
@@ -2978,13 +3043,13 @@
       if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
         e.preventDefault();
         if (!isPreview && state?.mode === 'SLIDE' && state?.layout === 'HANDOFF' && state?.handoffSpec?.url && state.idx >= (state.total || 1) - 1) {
-          location.href = state.handoffSpec.url;
+          openOrFocusHandoff(state.handoffSpec.url);
           return;
         }
         stageAction('next');
       } else if (e.key === 'Enter' && !isPreview && state?.mode === 'SLIDE' && state?.layout === 'HANDOFF' && state?.handoffSpec?.url && !document.getElementById('overviewModal').classList.contains('show')) {
         e.preventDefault();
-        window.open(state.handoffSpec.url, '_blank', 'noopener');
+        openOrFocusHandoff(state.handoffSpec.url);
       } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
         e.preventDefault();
         stageAction('prev');
@@ -2993,6 +3058,11 @@
         if (k === 'q') stageAction('toggleQr');
         else if (k === 'o') toggleOverview();
         else if (k === 'r') stageAction('reload');
+        else if (k === 'p') {
+          const targetUrl = state?.handoffSpec?.url || state?.handoffUrls?.[0];
+          if (!isPreview && targetUrl) openOrFocusHandoff(targetUrl, { preopen: true });
+          else showToast('本場簡報尚未設定 HANDOFF 外部簡報網址');
+        }
         else if (k === 'b') stageAction('burst', { count: 30 });
         else if (k === 'f') toggleFullscreen();
         else if (['1', '2', '3', '4', '5'].includes(k)) {

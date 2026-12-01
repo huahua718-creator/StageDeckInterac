@@ -394,6 +394,8 @@ async function runTests() {
     assert.equal(handoffState.handoffSpec.url, 'https://www.canva.com/design/demo123/view');
     assert.equal(handoffState.handoffSpec.btnLabel, '🚀 開啟 Canva 主簡報');
     assert.equal(handoffState.handoffSpec.desc, '課程詳細介紹');
+    const handoffStage = await (await fetch(`${base}/api/stage-state?room=${ctx.defaultRoom}`)).json();
+    assert.ok(handoffStage.handoffUrls.includes('https://www.canva.com/design/demo123/view'));
 
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
