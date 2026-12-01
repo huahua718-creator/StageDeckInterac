@@ -1663,39 +1663,25 @@
         </div>
       </div>`;
       } else if (layout === 'HANDOFF') {
-        const spec = s.handoffSpec || { btnLabel: '🚀 開啟 / 切回簡報說明', url: '', desc: '' };
+        const spec = s.handoffSpec || { btnLabel: '前往', url: '', desc: '' };
         const hasUrl = Boolean(spec.url);
-        let shortHost = spec.url;
-        try {
-          const u = new URL(spec.url);
-          shortHost = u.host + (u.pathname.length > 36 ? u.pathname.slice(0, 36) + '…' : u.pathname);
-        } catch {}
         innerEl.innerHTML = `
       <div class="layout-handoff">
         <div class="handoff-card">
-          <span class="handoff-badge">🎬 外部簡報接軌（Canva / Google 簡報）</span>
           <h1 class="slide-h" style="margin:0">${esc(s.title)}</h1>
           ${s.subtitle ? `<p class="slide-sub" style="margin:0">${esc(s.subtitle)}</p>` : ''}
           ${spec.desc ? `<div class="cover-body" style="margin-top:4px">${esc(spec.desc)}</div>` : ''}
           ${s.mediaUrl ? `<img class="cover-illus" style="max-height:22vh" src="${esc(s.mediaUrl)}" alt="${esc(s.title)}">` : ''}
           ${hasUrl ? `
             <div class="handoff-actions">
-              <button type="button" id="handoffOpenTabBtn" class="handoff-btn primary">${esc(spec.btnLabel || '🚀 開啟 / 切回簡報說明')}</button>
-              <button type="button" id="handoffGoBtn" class="handoff-btn ghost">➡ 原視窗直接前往</button>
+              <button type="button" id="handoffOpenTabBtn" class="handoff-btn primary">${esc(spec.btnLabel || '前往')}</button>
             </div>
-            <div class="handoff-url" title="${esc(spec.url)}">🔗 ${esc(shortHost)}</div>
-            <div class="step-hint" style="margin-top:4px">💡 提示：點擊「開啟 / 切回簡報說明」可開新分頁並於切回時沿用同一分頁；或按 <code>Enter</code> / 簡報筆下一頁直接跳轉前往</div>
-          ` : '<div class="step-hint" style="color:#f59e0b">⚠ 尚未設定簡報網址，請於 /admin 編輯此頁並貼入 Canva 或簡報網址</div>'}
+          ` : '<div class="step-hint" style="color:#f59e0b">⚠ 尚未設定簡報網址，請於 /admin 編輯此頁並貼入網址</div>'}
         </div>
       </div>`;
         if (hasUrl && !isPreview) {
           document.getElementById('handoffOpenTabBtn').onclick = () => {
-            const w = window.open(spec.url, 'sdi_handoff_tab');
-            if (w) { try { w.focus(); } catch {} }
-            else location.href = spec.url;
-          };
-          document.getElementById('handoffGoBtn').onclick = () => {
-            location.href = spec.url;
+            window.open(spec.url, '_blank', 'noopener');
           };
         }
       }
@@ -2998,9 +2984,7 @@
         stageAction('next');
       } else if (e.key === 'Enter' && !isPreview && state?.mode === 'SLIDE' && state?.layout === 'HANDOFF' && state?.handoffSpec?.url && !document.getElementById('overviewModal').classList.contains('show')) {
         e.preventDefault();
-        const w = window.open(state.handoffSpec.url, 'sdi_handoff_tab');
-        if (w) { try { w.focus(); } catch {} }
-        else location.href = state.handoffSpec.url;
+        window.open(state.handoffSpec.url, '_blank', 'noopener');
       } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
         e.preventDefault();
         stageAction('prev');

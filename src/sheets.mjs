@@ -385,7 +385,7 @@ export function parseHandoffSpec(body, mediaUrl = '') {
   }
   if (!url) url = normalizeLinkUrl(mediaUrl);
   return {
-    btnLabel: textParts[0] || '🚀 開啟 / 切回簡報說明',
+    btnLabel: textParts[0] || '前往',
     url,
     desc: textParts.slice(1).join(' · '),
   };

@@ -790,7 +790,7 @@
           <div class="grid-2">
             <div class="field">
               <label>大螢幕按鈕文字</label>
-              <input id="edHandoffBtnLbl" type="text" placeholder="🚀 開啟 Canva 主簡報說明">
+              <input id="edHandoffBtnLbl" type="text" placeholder="前往">
             </div>
             <div class="field">
               <label>給台下的結尾提示（選填）</label>
@@ -1731,11 +1731,11 @@
       $('edMode').value = item ? item.mode : presetMode;
       $('edLayout').value = item ? (item.layout || 'BULLETS') : presetLayout;
       $('edTitle').value = item ? item.title : (presetLayout === 'LINKS' ? '實作資源與系統網址' : (presetLayout === 'HANDOFF' ? '接下來進入主簡報說明' : ''));
-      $('edSubtitle').value = item ? (item.subtitle || '') : (presetLayout === 'LINKS' ? '請用筆電開啟 /pc 一鍵點開連結，或用手機掃描大螢幕 QR Code' : (presetLayout === 'HANDOFF' ? '點擊下方按鈕直接開啟 Canva 簡報，或按 Enter / 簡報筆下一頁跳轉' : ''));
+      $('edSubtitle').value = item ? (item.subtitle || '') : (presetLayout === 'LINKS' ? '請用筆電開啟 /pc 一鍵點開連結，或用手機掃描大螢幕 QR Code' : '');
       $('edBody').value = item ? (item.body || '') : '';
       const hSpec = item?.handoffSpec || {};
       $('edHandoffUrl').value = hSpec.url || '';
-      $('edHandoffBtnLbl').value = hSpec.btnLabel || (presetLayout === 'HANDOFF' ? '🚀 開啟 Canva 主簡報說明' : '');
+      $('edHandoffBtnLbl').value = hSpec.btnLabel || (presetLayout === 'HANDOFF' ? '前往' : '');
       $('edHandoffDesc').value = hSpec.desc || '';
       edLinksData = item?.linksSpec?.links?.length
         ? item.linksSpec.links.map(l => ({ ...l }))
@@ -1778,7 +1778,7 @@
       } else if (mode === 'SLIDE' && layout === 'HANDOFF') {
         const cleanField = (v) => String(v || '').replace(/\|/g, ' ').trim();
         const hUrl = $('edHandoffUrl').value.trim();
-        const hBtn = cleanField($('edHandoffBtnLbl').value) || '🚀 開啟 / 切回簡報說明';
+        const hBtn = cleanField($('edHandoffBtnLbl').value) || '前往';
         const hDesc = cleanField($('edHandoffDesc').value);
         bodyVal = [hBtn, hUrl, hDesc].filter(Boolean).join(' | ');
       }
