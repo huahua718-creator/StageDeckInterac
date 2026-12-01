@@ -398,10 +398,7 @@ async function runTests() {
     assert.ok(handoffStage.handoffUrls.includes('https://www.canva.com/design/demo123/view'));
 
     // Move HANDOFF to end and verify 'next' triggers handoffTriggerAt for remote/admin control
-    const curAdminSt = (await (await fetch(`${base}/api/admin/state?room=${ctx.defaultRoom}`, {
-      headers: { 'x-admin-password': ctx.adminPassword },
-    })).json()).state;
-    const lastIdx = curAdminSt.total - 1;
+    const lastIdx = handoffStage.total - 1;
     await fetch(`${base}/api/admin/deck-edit?room=${ctx.defaultRoom}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
