@@ -194,9 +194,14 @@ async function runTests() {
     for (const p of ['/', '/m', '/pc', '/admin', '/remote', '/assets/workflow-diagram.svg', '/assets/agent-demo-diagram.svg', '/api/presets', '/api/sample-deck.csv', '/api/sample-config.csv']) {
       const r = await fetch(`${base}${p}`);
       assert.equal(r.status, 200, `GET ${p} should return 200`);
+      if (p === '/') {
+        const idxHtml = await r.text();
+        assert.ok(idxHtml.includes('toggleBottomBarMin') && idxHtml.includes('qrZoomModal') && idxHtml.includes('toggleQrMin'), '/ should include toolbar minimize and QR zoom/minimize controls');
+      }
       if (p === '/m') {
         const html = await r.text();
         assert.ok(html.includes('shareQrModal') && html.includes('openQrBtn'), '/m should include parent QR sharing modal');
+        assert.ok(html.includes('spectrum-poles'), '/m should include symmetric spectrum-poles layout');
       }
     }
     const qrRes = await fetch(`${base}/api/qr.svg?url=${encodeURIComponent(base + '/m')}`);

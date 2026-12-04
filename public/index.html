@@ -179,7 +179,7 @@
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 12px;
+      padding: 10px 12px 12px;
       text-align: center;
       box-shadow: var(--shadow);
       transition: opacity .25s, transform .25s;
@@ -191,6 +191,61 @@
       pointer-events: none
     }
 
+    .qr-float-head {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+
+    .qr-mini-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .qr-mini-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .qr-float.minimized {
+      padding: 7px 11px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qr-float.minimized .qr-float-head {
+      margin-bottom: 0;
+      order: 2;
+    }
+
+    .qr-float.minimized img {
+      display: none;
+    }
+
+    .qr-float.minimized span {
+      margin-top: 0;
+      font-size: 13px;
+      color: var(--text);
+      max-width: none;
+    }
+
     .qr-float img {
       width: 116px;
       height: 116px;
@@ -198,7 +253,8 @@
       display: block;
       background: #fff;
       padding: 5px;
-      margin: 0 auto
+      margin: 0 auto;
+      cursor: pointer;
     }
 
     .qr-float span {
@@ -211,6 +267,30 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap
+    }
+
+    .qr-zoom-panel {
+      background: var(--surface-strong);
+      border: 2px solid var(--primary-border);
+      border-radius: 30px;
+      padding: clamp(24px, 4vw, 44px);
+      text-align: center;
+      box-shadow: var(--shadow);
+      max-width: min(620px, 92vw);
+    }
+
+    .qr-zoom-box {
+      background: #fff;
+      padding: 18px;
+      border-radius: 24px;
+      display: inline-block;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, .2);
+    }
+
+    .qr-zoom-box img {
+      width: min(54vh, 440px);
+      height: min(54vh, 440px);
+      display: block;
     }
 
     /* SLIDE Stage Layer */
@@ -1069,6 +1149,39 @@
       font-weight: 600
     }
 
+    .bar-restore-btn {
+      display: none;
+      pointer-events: auto;
+      border: 1px solid var(--border);
+      background: var(--surface-strong);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      opacity: .3;
+      transition: opacity .2s;
+      backdrop-filter: blur(8px);
+    }
+
+    .bar-restore-btn:hover {
+      opacity: 1;
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .bottom-bar.minimized .ctrl-cluster,
+    .bottom-bar.minimized .hotkey-hint {
+      display: none;
+    }
+
+    .bottom-bar.minimized .bar-restore-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
     .toast {
       position: fixed;
       top: 24px;
@@ -1113,8 +1226,12 @@
       </div>
     </div>
     <div id="qrFloat" class="qr-float">
-      <img id="qrFloatImg" alt="QR Code">
-      <span id="qrFloatLabel">掃碼加入互動</span>
+      <div class="qr-float-head">
+        <button type="button" class="qr-mini-btn" onclick="openQrZoom()" title="全螢幕放大 QR Code">⛶</button>
+        <button type="button" id="qrMinBtn" class="qr-mini-btn" onclick="toggleQrMin()" title="最小化 / 展開 QR Code">－</button>
+      </div>
+      <img id="qrFloatImg" alt="QR Code" onclick="openQrZoom()" title="點擊全螢幕放大">
+      <span id="qrFloatLabel">📱 掃碼加入</span>
     </div>
   </div>
 
@@ -1138,6 +1255,18 @@
     </div>
   </div>
 
+  <div id="qrZoomModal" class="modal-backdrop" onclick="if(event.target===this)closeQrZoom()">
+    <div class="qr-zoom-panel">
+      <h2 style="margin:0 0 16px;font-size:clamp(24px,2.8vw,38px);font-weight:900">📱 手機掃碼加入現場互動</h2>
+      <div class="qr-zoom-box"><img id="qrZoomImg" alt="全螢幕 QR Code"></div>
+      <div id="qrZoomUrl" class="cover-qr-url" style="display:block;margin:16px auto 0;width:fit-content;font-size:16px"></div>
+      <div style="margin-top:18px">
+        <button type="button" class="ctrl-btn" onclick="closeQrZoom()"
+          style="border:1.5px solid var(--border);padding:10px 24px;font-size:15px">✕ 關閉 [Esc]</button>
+      </div>
+    </div>
+  </div>
+
   <div id="pinModal" class="modal-backdrop">
     <div class="overview-panel" style="max-width:400px;text-align:center">
       <h3 style="margin:0 0 8px">🔐 解鎖全場同步控場</h3>
@@ -1154,7 +1283,8 @@
     </div>
   </div>
 
-  <div class="bottom-bar">
+  <div id="bottomBar" class="bottom-bar">
+    <button type="button" id="barRestoreBtn" class="bar-restore-btn" onclick="toggleBottomBarMin(false)" title="展開控場工具列">▴ 工具列</button>
     <div class="ctrl-cluster">
       <button class="ctrl-btn" onclick="stageAction('prev')">⬅ 上一頁</button>
       <button class="ctrl-btn" onclick="stageAction('next')">下一步 ➡</button>
@@ -1162,6 +1292,7 @@
       <button class="ctrl-btn" onclick="stageAction('toggleQr')">📱 QR [Q]</button>
       <button class="ctrl-btn" onclick="stageAction('reload')">🔄 重載 [R]</button>
       <button class="ctrl-btn" onclick="toggleFullscreen()">⛶ 全螢幕 [F]</button>
+      <button class="ctrl-btn" onclick="toggleBottomBarMin(true)" title="最小化工具列">▾ 收合</button>
     </div>
     <div class="hotkey-hint">簡報筆：[→ / PageDown] 下一步 ｜ [← / PageUp] 上一頁 ｜ [Q] QR ｜ [O] 總覽 ｜ [R] 熱重載 ｜ [P] 預載簡報 ｜ [1~5] 加票 ｜ [B] 模擬 30 人</div>
   </div>
@@ -1260,7 +1391,42 @@
       document.getElementById('qrFloatImg').src = qrSrc;
       const coverImg = document.getElementById('coverQrImg');
       if (coverImg) coverImg.src = qrSrc;
+      const zoomImg = document.getElementById('qrZoomImg');
+      if (zoomImg) zoomImg.src = qrSrc;
+      const zoomUrl = document.getElementById('qrZoomUrl');
+      if (zoomUrl) zoomUrl.textContent = state?.config?.join_url_display || joinUrl;
     }
+
+    function openQrZoom() {
+      refreshQrImages();
+      document.getElementById('qrZoomModal').classList.add('show');
+    }
+
+    function closeQrZoom() {
+      document.getElementById('qrZoomModal').classList.remove('show');
+    }
+
+    function toggleQrMin(force) {
+      const el = document.getElementById('qrFloat');
+      const next = force !== undefined ? force : !el.classList.contains('minimized');
+      el.classList.toggle('minimized', next);
+      const btn = document.getElementById('qrMinBtn');
+      if (btn) btn.textContent = next ? '＋' : '－';
+      try { localStorage.setItem('sdi_qr_min_' + roomId, next ? '1' : '0'); } catch { }
+    }
+
+    function toggleBottomBarMin(force) {
+      const bar = document.getElementById('bottomBar');
+      if (!bar) return;
+      const next = force !== undefined ? force : !bar.classList.contains('minimized');
+      bar.classList.toggle('minimized', next);
+      try { localStorage.setItem('sdi_bar_min_' + roomId, next ? '1' : '0'); } catch { }
+    }
+
+    try {
+      if (localStorage.getItem('sdi_bar_min_' + roomId) === '1') toggleBottomBarMin(true);
+      if (localStorage.getItem('sdi_qr_min_' + roomId) === '1') toggleQrMin(true);
+    } catch { }
 
     const preloadedHandoffUrls = new Set();
     const preconnectedOrigins = new Set();
@@ -1536,7 +1702,9 @@
         countPill.textContent = `已參與 ${s.stats?.totalVotes || 0} 人`;
         interHeader.style.display = 'block';
         document.getElementById('mainTitle').textContent = s.title || '';
-        document.getElementById('subTitle').textContent = s.subtitle || '';
+        const subEl = document.getElementById('subTitle');
+        subEl.textContent = '';
+        subEl.style.display = 'none';
         stageEl.classList.add('hidden');
 
         if (s.mode === 'MYTH' && s.phase === 'READY') {
@@ -1574,7 +1742,7 @@
           ${s.mediaUrl ? `<div><img class="cover-illus" src="${esc(s.mediaUrl)}" alt="${esc(s.title)}"></div>` : ''}
         </div>
         <div class="cover-qr-card">
-          <div class="cover-qr-box"><img id="coverQrImg" src="${qrSrc}" alt="QR Code"></div>
+          <div class="cover-qr-box" onclick="openQrZoom()" style="cursor:pointer" title="點擊全螢幕放大 QR Code"><img id="coverQrImg" src="${qrSrc}" alt="QR Code"></div>
           <div class="cover-qr-label">📱 掃描領取同步講義 &amp; 互動</div>
           <div class="cover-qr-url">${esc(displayUrl)}</div>
           <div style="margin-top:10px;padding:7px 12px;border-radius:10px;background:var(--primary-soft);border:1px solid var(--primary-border);font-size:13px;font-weight:800;color:var(--primary)">💻 筆電同步入口：${esc(pcUrl)}</div>
@@ -1658,7 +1826,7 @@
               ${s.mediaUrl ? `<img src="${esc(s.mediaUrl)}" alt="${esc(s.title)}">` : '<span style="color:var(--muted)">尚未設定 media_url</span>'}
             </div>
             <div class="media-qr-card">
-              <div class="media-qr-box"><img src="${qrSrc}" alt="家長手機加入 QR Code"></div>
+              <div class="media-qr-box" onclick="openQrZoom()" style="cursor:pointer" title="點擊全螢幕放大 QR Code"><img src="${qrSrc}" alt="家長手機加入 QR Code"></div>
               <div class="cover-qr-label">📱 家長手機掃碼加入互動</div>
               <div class="cover-qr-url">${esc(displayUrl)}</div>
             </div>
@@ -3054,6 +3222,7 @@
         return;
       }
       if (e.key === 'Escape') {
+        closeQrZoom();
         toggleOverview(false);
         return;
       }

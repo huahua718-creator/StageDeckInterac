@@ -115,17 +115,17 @@
     }
 
     h1 {
-      font-size: 20px;
-      line-height: 1.38;
-      margin: 0 0 8px;
+      font-size: clamp(22px, 5.4vw, 26px);
+      line-height: 1.4;
+      margin: 0 0 10px;
       font-weight: 800
     }
 
     .sub {
-      font-size: 14px;
+      font-size: 16px;
       color: var(--muted);
       margin: 0 0 14px;
-      line-height: 1.55
+      line-height: 1.6
     }
 
     .timer {
@@ -243,12 +243,13 @@
     .opt {
       width: 100%;
       text-align: left;
-      padding: 14px 15px;
+      padding: 15px 16px;
       border-radius: 14px;
       border: 1.5px solid var(--border);
       background: rgba(148, 163, 184, .06);
       color: var(--text);
-      font-size: 16px;
+      font-size: 17.5px;
+      line-height: 1.45;
       font-weight: 600;
       cursor: pointer;
       display: flex;
@@ -282,12 +283,12 @@
 
     .btn {
       width: 100%;
-      padding: 14px;
+      padding: 15px;
       border: 0;
       border-radius: 14px;
       background: var(--primary);
       color: #fff;
-      font-size: 16px;
+      font-size: 17.5px;
       font-weight: 800;
       cursor: pointer;
       margin-top: 12px
@@ -309,18 +310,70 @@
     .slider-labels {
       display: flex;
       justify-content: space-between;
-      font-size: 12px;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 700;
       color: var(--muted);
       margin-bottom: 6px;
       gap: 8px
     }
 
-    .slider-val {
+    .spectrum-poles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .spectrum-pole {
+      background: rgba(148, 163, 184, .08);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 8px;
       text-align: center;
-      font-size: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .pole-dir {
+      font-size: 13px;
       font-weight: 800;
       color: var(--primary);
-      margin-bottom: 4px
+    }
+
+    .pole-txt {
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: var(--text);
+    }
+
+    .spectrum-scale {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .spectrum-scale span:nth-child(2) {
+      text-align: center;
+    }
+
+    .spectrum-scale span:last-child {
+      text-align: right;
+    }
+
+    .slider-val {
+      text-align: center;
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--primary);
+      margin: 4px 0 6px
     }
 
     .camp-row {
@@ -331,12 +384,12 @@
     }
 
     .camp-btn {
-      padding: 10px;
+      padding: 12px 10px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: transparent;
       color: var(--text);
-      font-size: 13px;
+      font-size: 15px;
       font-weight: 700;
       cursor: pointer
     }
@@ -355,12 +408,12 @@
     }
 
     .tag {
-      padding: 7px 12px;
+      padding: 8px 14px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: transparent;
       color: var(--muted);
-      font-size: 13px;
+      font-size: 15px;
       cursor: pointer
     }
 
@@ -374,22 +427,22 @@
     textarea,
     input[type=text] {
       width: 100%;
-      padding: 12px 13px;
+      padding: 12px 14px;
       border-radius: 13px;
       border: 1.5px solid var(--border);
       background: rgba(148, 163, 184, .06);
       color: var(--text);
-      font-size: 16px;
+      font-size: 17px;
       font-family: inherit;
       resize: none
     }
 
     .msg {
       margin-top: 12px;
-      padding: 11px 13px;
+      padding: 12px 14px;
       border-radius: 12px;
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: 15.5px;
+      line-height: 1.55;
       text-align: center
     }
 
@@ -840,9 +893,13 @@
           const left = state.options?.[0]?.label || '左端', right = state.options?.[1]?.label || '右端';
           const cur = voted ? voted.score : spectrumVal;
           html += `<div class="slider-box">
-        <div class="slider-labels"><span>◀ ${esc(left)}</span><span>${esc(right)} ▶</span></div>
+        <div class="spectrum-poles">
+          <div class="spectrum-pole"><span class="pole-dir">◀ 偏向左端</span><span class="pole-txt">${esc(left)}</span></div>
+          <div class="spectrum-pole"><span class="pole-dir">偏向右端 ▶</span><span class="pole-txt">${esc(right)}</span></div>
+        </div>
         <div id="spVal" class="slider-val">${cur}</div>
         <input id="spRange" type="range" min="0" max="100" value="${cur}" ${(locked || voted) ? 'disabled' : ''}>
+        <div class="spectrum-scale"><span>0</span><span>50（中立）</span><span>100</span></div>
       </div>`;
           if (!voted && !locked) {
             html += `<div class="camp-row"><button type="button" class="camp-btn" id="campL">◀ 偏向左端 (15)</button><button type="button" class="camp-btn" id="campR">偏向右端 (85) ▶</button></div>`;
