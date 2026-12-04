@@ -461,10 +461,30 @@
       color: #ef4444
     }
 
+    .mini-grid-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 12px;
+      gap: 4px;
+    }
+
+    .mini-grid-mid {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mini-axis-tag {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+
     .mini-grid {
       width: 124px;
       height: 124px;
-      margin: 10px auto 2px;
+      margin: 0;
       border: 1px solid var(--border);
       border-radius: 10px;
       position: relative;
@@ -912,9 +932,19 @@
           html += `<div class="slider-box">
         <div class="slider-labels"><span>${esc(xl)}</span><span id="qxLbl">${cx}</span></div>
         <input id="qxRange" type="range" min="0" max="100" value="${cx}" ${(locked || voted) ? 'disabled' : ''}>
-        <div class="slider-labels" style="margin-top:8px"><span>${esc(yl)}</span><span id="qyLbl">${cy}</span></div>
+        <div class="spectrum-scale"><span>低 (0)</span><span>50</span><span>高 (100)</span></div>
+        <div class="slider-labels" style="margin-top:12px"><span>${esc(yl)}</span><span id="qyLbl">${cy}</span></div>
         <input id="qyRange" type="range" min="0" max="100" value="${cy}" ${(locked || voted) ? 'disabled' : ''}>
-        <div class="mini-grid"><div id="miniDot" class="mini-dot" style="left:${cx}%;bottom:${cy}%"></div></div>
+        <div class="spectrum-scale"><span>低 (0)</span><span>50</span><span>高 (100)</span></div>
+        <div class="mini-grid-wrap">
+          <span class="mini-axis-tag">▲ Y 高</span>
+          <div class="mini-grid-mid">
+            <span class="mini-axis-tag">X 低</span>
+            <div class="mini-grid"><div id="miniDot" class="mini-dot" style="left:${cx}%;bottom:${cy}%"></div></div>
+            <span class="mini-axis-tag">X 高 ▶</span>
+          </div>
+          <span class="mini-axis-tag">Y 低</span>
+        </div>
       </div>`;
           if (!voted && !locked) html += `<button id="qdSend" class="btn">送出我的座標落點</button>`;
           else if (voted) html += `<div class="msg ok">✓ 已送出落點 (${voted.x}, ${voted.y})</div>`;

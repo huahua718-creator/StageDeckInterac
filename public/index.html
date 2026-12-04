@@ -2655,12 +2655,28 @@
       ctx.fillStyle = light ? '#334155' : '#cbd5e1';
       ctx.font = '700 20px "Noto Sans TC",sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${xl} ▶`, left + size / 2, top + size + 34);
+      ctx.fillText(`${xl} ▶`, left + size / 2, top + size + 36, size * 0.72);
+      ctx.font = '800 16px "Noto Sans TC",sans-serif';
+      ctx.fillStyle = light ? '#64748b' : '#94a3b8';
+      ctx.textAlign = 'left';
+      ctx.fillText('低', left, top + size + 24);
+      ctx.textAlign = 'right';
+      ctx.fillText('高', left + size, top + size + 24);
+
       ctx.save();
-      ctx.translate(left - 28, top + size / 2);
+      ctx.translate(left - 34, top + size / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.fillText(`${yl} ▶`, 0, 0);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = light ? '#334155' : '#cbd5e1';
+      ctx.font = '700 20px "Noto Sans TC",sans-serif';
+      ctx.fillText(`${yl} ▶`, 0, 0, size * 0.72);
       ctx.restore();
+
+      ctx.font = '800 16px "Noto Sans TC",sans-serif';
+      ctx.fillStyle = light ? '#64748b' : '#94a3b8';
+      ctx.textAlign = 'right';
+      ctx.fillText('高', left - 12, top + 16);
+      ctx.fillText('低', left - 12, top + size - 4);
 
       const primary = s.config?.primary_color || '#38bdf8';
       for (const p of quadParticles) {
