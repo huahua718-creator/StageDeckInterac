@@ -98,6 +98,9 @@ function formatMobilePayload(session, slide, config, deckLen, allLinks = []) {
     cardsSpec: slide.cardsSpec || null,
     linksSpec: slide.linksSpec || null,
     handoffSpec: slide.handoffSpec || null,
+    videoSpec: slide.videoSpec || null,
+    embedSpec: slide.embedSpec || null,
+    gallerySpec: slide.gallerySpec || null,
     allLinks,
     mediaUrl: slide.mediaUrl,
     options: slide.options,
@@ -229,6 +232,9 @@ function mapAdminDeckList(deck) {
     imagePrompt: s.imagePrompt || '',
     linksSpec: s.linksSpec || null,
     handoffSpec: s.handoffSpec || null,
+    videoSpec: s.videoSpec || null,
+    embedSpec: s.embedSpec || null,
+    gallerySpec: s.gallerySpec || null,
     options: s.options || [],
     correctOpt: s.correctOpt || '',
     explanation: s.explanation || '',
@@ -248,6 +254,7 @@ export class MemoryRoomStore {
     this.presetMap = presetMap;
     this.rooms = new Map();
     this.listeners = new Map(); // roomId -> Set<fn>
+    this.roomAccess = new Map(); // roomId -> { roomId, password, note, expiresAt, disabled, updatedAt }
   }
 
   subscribe(roomId, fn) {
@@ -720,8 +727,9 @@ export class MemoryRoomStore {
       deckSource: room.source,
       deckUrl: room.deckUrl,
       configUrl: room.configUrl,
-      mediaUrls: room.deck.map((s) => s.mediaUrl).filter(Boolean),
+      mediaUrls: room.deck.flatMap((s) => [s.mediaUrl, ...(s.gallerySpec?.images || [])]).filter(Boolean),
       handoffUrls: room.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'HANDOFF' && s.handoffSpec?.url).map((s) => s.handoffSpec.url),
+      embedUrls: room.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'EMBED' && s.embedSpec?.url).map((s) => ({ slideId: s.id, url: s.embedSpec.url, title: s.title })),
       deckOverview: room.deck.map((s, index) => ({
         index,
         order: s.order,
@@ -795,16 +803,47 @@ export class MemoryRoomStore {
 
   async listRooms() {
     const presetIds = listPresets().filter((p) => p.id !== 'default').map((p) => p.id);
-    const ids = Array.from(new Set(['main', ...presetIds, ...this.rooms.keys()]));
-    return ids.slice(0, 30).map((id) => {
+    const ids = Array.from(new Set(['demo', 'main', ...presetIds, ...this.roomAccess.keys(), ...this.rooms.keys()]));
+    return ids.slice(0, 40).map((id) => {
       const r = this._ensureRoom(id);
       return {
         roomId: id,
         title: r.config?.event_title || id,
         total: r.deck?.length || 0,
-        isPreset: id === 'main' || presetIds.includes(id),
+        isPreset: id === 'main' || id === 'demo' || presetIds.includes(id),
+        hasCustomAuth: this.roomAccess.has(id),
       };
     });
+  }
+
+  async getRoomAccess(roomId) {
+    const id = sanitizeRoomId(roomId);
+    return this.roomAccess.get(id) || null;
+  }
+
+  async setRoomAccess(roomId, { password = '', note = '', expiresAt = '', disabled = false } = {}) {
+    const id = sanitizeRoomId(roomId);
+    const prev = this.roomAccess.get(id) || {};
+    const entry = {
+      roomId: id,
+      password: String(password || prev.password || '').trim().slice(0, 64),
+      note: String(note ?? prev.note ?? '').trim().slice(0, 120),
+      expiresAt: String(expiresAt ?? prev.expiresAt ?? '').trim().slice(0, 32),
+      disabled: Boolean(disabled),
+      updatedAt: Date.now(),
+    };
+    this.roomAccess.set(id, entry);
+    return entry;
+  }
+
+  async deleteRoomAccess(roomId) {
+    const id = sanitizeRoomId(roomId);
+    this.roomAccess.delete(id);
+    return true;
+  }
+
+  async listRoomAccess() {
+    return Array.from(this.roomAccess.values()).sort((a, b) => a.roomId.localeCompare(b.roomId));
   }
 }
 
@@ -1468,8 +1507,9 @@ export class UpstashRedisRoomStore {
       deckSource: state.pkg.source,
       deckUrl: state.pkg.deckUrl,
       configUrl: state.pkg.configUrl,
-      mediaUrls: state.pkg.deck.map((s) => s.mediaUrl).filter(Boolean),
+      mediaUrls: state.pkg.deck.flatMap((s) => [s.mediaUrl, ...(s.gallerySpec?.images || [])]).filter(Boolean),
       handoffUrls: state.pkg.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'HANDOFF' && s.handoffSpec?.url).map((s) => s.handoffSpec.url),
+      embedUrls: state.pkg.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'EMBED' && s.embedSpec?.url).map((s) => ({ slideId: s.id, url: s.embedSpec.url, title: s.title })),
       deckOverview: state.pkg.deck.map((s, index) => ({
         index,
         order: s.order,
@@ -1497,8 +1537,9 @@ export class UpstashRedisRoomStore {
       deckSource: state.pkg.source,
       deckUrl: state.pkg.deckUrl,
       configUrl: state.pkg.configUrl,
-      mediaUrls: state.pkg.deck.map((s) => s.mediaUrl).filter(Boolean),
+      mediaUrls: state.pkg.deck.flatMap((s) => [s.mediaUrl, ...(s.gallerySpec?.images || [])]).filter(Boolean),
       handoffUrls: state.pkg.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'HANDOFF' && s.handoffSpec?.url).map((s) => s.handoffSpec.url),
+      embedUrls: state.pkg.deck.filter((s) => s.mode === 'SLIDE' && s.layout === 'EMBED' && s.embedSpec?.url).map((s) => ({ slideId: s.id, url: s.embedSpec.url, title: s.title })),
       deckOverview: state.pkg.deck.map((s, index) => ({
         index,
         order: s.order,
@@ -1581,7 +1622,10 @@ export class UpstashRedisRoomStore {
     } catch {
       // Fallback to built-in rooms if SCAN fails
     }
-    const ids = Array.from(new Set(['main', ...presetIds, ...activeIds])).slice(0, 24);
+    const accessList = await this.listRoomAccess();
+    const accessIds = accessList.map((a) => a.roomId);
+    const accessSet = new Set(accessIds);
+    const ids = Array.from(new Set(['demo', 'main', ...presetIds, ...accessIds, ...activeIds])).slice(0, 32);
     const raws = await this._pipeline(ids.map((id) => ['GET', this._keys(id).pkg]));
     const out = [];
     for (let i = 0; i < ids.length; i++) {
@@ -1594,8 +1638,8 @@ export class UpstashRedisRoomStore {
           title = p.config?.event_title || id;
           total = p.deck?.length || 0;
         } catch {}
-      } else if (id === 'main') {
-        title = this.defaultPackage.config?.event_title || 'main';
+      } else if (id === 'main' || id === 'demo') {
+        title = this.defaultPackage.config?.event_title || id;
         total = this.defaultPackage.deck?.length || 0;
       } else if (presetIds.includes(id)) {
         try {
@@ -1604,9 +1648,55 @@ export class UpstashRedisRoomStore {
           total = lp.deck?.length || 0;
         } catch {}
       }
-      out.push({ roomId: id, title, total, isPreset: id === 'main' || presetIds.includes(id) });
+      out.push({ roomId: id, title, total, isPreset: id === 'main' || id === 'demo' || presetIds.includes(id), hasCustomAuth: accessSet.has(id) });
     }
     return out;
+  }
+
+  async getRoomAccess(roomId) {
+    const id = sanitizeRoomId(roomId);
+    try {
+      const raw = await this._cmd(['HGET', 'sdi:room_access', id]);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async setRoomAccess(roomId, { password = '', note = '', expiresAt = '', disabled = false } = {}) {
+    const id = sanitizeRoomId(roomId);
+    const prev = (await this.getRoomAccess(id)) || {};
+    const entry = {
+      roomId: id,
+      password: String(password || prev.password || '').trim().slice(0, 64),
+      note: String(note ?? prev.note ?? '').trim().slice(0, 120),
+      expiresAt: String(expiresAt ?? prev.expiresAt ?? '').trim().slice(0, 32),
+      disabled: Boolean(disabled),
+      updatedAt: Date.now(),
+    };
+    await this._cmd(['HSET', 'sdi:room_access', id, JSON.stringify(entry)]);
+    return entry;
+  }
+
+  async deleteRoomAccess(roomId) {
+    const id = sanitizeRoomId(roomId);
+    await this._cmd(['HDEL', 'sdi:room_access', id]);
+    return true;
+  }
+
+  async listRoomAccess() {
+    try {
+      const raw = await this._cmd(['HGETALL', 'sdi:room_access']);
+      const map = this._hashArrayToMap(raw);
+      return Object.values(map)
+        .map((v) => {
+          try { return JSON.parse(v); } catch { return null; }
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.roomId.localeCompare(b.roomId));
+    } catch {
+      return [];
+    }
   }
 }
 

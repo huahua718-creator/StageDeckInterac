@@ -461,14 +461,16 @@
   <div class="container">
     <div id="loginView" class="login-box">
       <h2>🎛 視覺化講座編排與控場後台</h2>
-      <p class="muted" style="margin-bottom:16px">請輸入控場密碼（預設 <code>2026</code>，可於環境變數 <code>ADMIN_PASSWORD</code> 修改）
-      </p>
+      <p class="muted" style="margin-bottom:16px">請輸入講題房間代碼與該講題專屬密碼（或超級管理員密碼）。</p>
       <div class="row" style="margin-bottom:10px">
-        <input id="roomInputLogin" type="text" placeholder="房間代碼（預設 main）">
+        <input id="roomInputLogin" type="text" placeholder="房間代碼（如 sea、lecture、demo）">
       </div>
       <div class="row">
         <input id="pwdInput" type="password" placeholder="輸入密碼">
         <button id="loginBtn" class="primary">登入</button>
+      </div>
+      <div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border)">
+        <button type="button" id="demoEnterBtn" class="sky" style="width:100%">🧪 免密碼進入「demo」公開試用展示房</button>
       </div>
       <p id="loginErr" style="color:var(--bad);font-size:13px;margin-top:10px"></p>
     </div>
@@ -481,10 +483,12 @@
             <span id="storageBadge" class="tag">載入中</span>
             <span id="blobBadge" class="tag">圖床檢查中</span>
             <span id="roomBadge" class="tag" style="background:rgba(56,189,248,.18);color:var(--sky)">Room: main</span>
+            <span id="roleBadge" class="tag">身分檢查中</span>
           </div>
           <span id="sourceInfo" class="muted">載入中...</span>
         </div>
         <div class="row">
+          <button id="openAccessBtn" class="warn" style="display:none">👑 講題權限管理</button>
           <button id="settingsToggleBtn" class="primary">⚙️ 匯入與設定</button>
           <a id="stageLink" href="/" target="_blank"><button class="sky">🖥 大螢幕 (/)</button></a>
           <a id="pcLink" href="/pc" target="_blank"><button class="ghost">💻 筆電 (/pc)</button></a>
@@ -499,11 +503,12 @@
             <strong style="font-size:13px;white-space:nowrap">🚪 切換房間 (Room)：</strong>
             <div id="roomSwitcherList" class="row" style="gap:6px"></div>
           </div>
-          <div class="row" style="gap:6px">
+          <div id="newRoomWrap" class="row" style="gap:6px">
             <input id="newRoomInput" type="text" placeholder="輸入新房號 (如 workshop)"
               style="min-width:160px;padding:6px 10px;font-size:13px">
             <button id="switchNewRoomBtn" class="ghost xs">➕ 建立 / 切換</button>
           </div>
+          <button type="button" id="reloginBtn" class="ghost xs">🔐 切換講題 / 登入其他帳號</button>
         </div>
       </div>
 
@@ -756,6 +761,9 @@
             <option value="CARDS">CARDS（流程卡片）</option>
             <option value="LINKS">LINKS（實作網址分享 / 筆電 /pc 傳送門）</option>
             <option value="HANDOFF">HANDOFF（結尾跳轉 Canva / 外部簡報）</option>
+            <option value="VIDEO">VIDEO（YouTube 影片直接播放）</option>
+            <option value="EMBED">EMBED（內嵌網頁 iframe，可切回不重載）</option>
+            <option value="GALLERY">GALLERY（照片自動輪播 ＋ YouTube 音樂）</option>
             <option value="CHART">CHART（數據圖表）</option>
             <option value="DIAGRAM">DIAGRAM（Mermaid 流程圖）</option>
           </select>
@@ -797,6 +805,55 @@
               <input id="edHandoffDesc" type="text" placeholder="例如：接下來由老師切換至課程詳細介紹">
             </div>
           </div>
+        </div>
+        <div id="edVideoWrap" class="card" style="display:none;background:#0c1426;margin-bottom:12px">
+          <strong style="font-size:13px;display:block;margin-bottom:8px">▶ YouTube 影片設定（大螢幕直接嵌入播放）</strong>
+          <div class="field">
+            <label>YouTube 影片網址（支援 watch / youtu.be / shorts）</label>
+            <input id="edVideoUrl" type="url" placeholder="https://www.youtube.com/watch?v=...">
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>起始秒數（選填，預設 0）</label>
+              <input id="edVideoStart" type="number" min="0" value="0">
+            </div>
+            <div class="field">
+              <label>影片說明文字（選填）</label>
+              <input id="edVideoCaption" type="text" placeholder="例如：3 分鐘認識校園生活">
+            </div>
+          </div>
+        </div>
+        <div id="edEmbedWrap" class="card" style="display:none;background:#0c1426;margin-bottom:12px">
+          <strong style="font-size:13px;display:block;margin-bottom:8px">🌐 網頁內嵌 iframe 設定（支援按 [P] 一鍵預載、切回不重載）</strong>
+          <div class="field">
+            <label>目標網頁網址（需允許 iframe 嵌入，大螢幕右上也附備用新分頁鈕）</label>
+            <input id="edEmbedUrl" type="url" placeholder="https://...">
+          </div>
+          <div class="field">
+            <label>補充說明（選填）</label>
+            <input id="edEmbedCaption" type="text" placeholder="例如：現場即時操作網站示範">
+          </div>
+        </div>
+        <div id="edGalleryWrap" class="card" style="display:none;background:#0c1426;margin-bottom:12px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <strong style="font-size:13px">🖼 照片自動輪播 ＋ YouTube 背景音樂</strong>
+            <label style="cursor:pointer"><input id="edUploadGalleryImgs" type="file" multiple accept="image/png,image/jpeg,image/webp" style="display:none"><span class="tag" style="cursor:pointer;background:rgba(56,189,248,.2);color:var(--sky)">📤 批量上傳多張照片</span></label>
+          </div>
+          <div class="field">
+            <label>照片網址清單（一行一張，或按上方批量上傳自動填入）</label>
+            <textarea id="edGalleryUrls" rows="4" placeholder="https://.../photo1.jpg&#10;https://.../photo2.jpg"></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>自動切換秒數（2~60 秒）</label>
+              <input id="edGallerySec" type="number" min="2" max="60" value="5">
+            </div>
+            <div class="field">
+              <label>YouTube 背景音樂網址（選填）</label>
+              <input id="edGalleryMusic" type="url" placeholder="https://youtu.be/...">
+            </div>
+          </div>
+          <div id="edGalleryMsg" class="muted" style="font-size:12px"></div>
         </div>
         <div id="edImgCardWrap" class="card" style="background:#0c1426;margin-bottom:12px">
           <div class="row" style="justify-content:space-between;margin-bottom:8px">
@@ -920,6 +977,51 @@
 
   <input id="quickRowImgInput" type="file" accept="image/png,image/jpeg,image/webp" style="display:none">
 
+  <!-- 超級管理員：單一講題密碼與權限管理 Modal -->
+  <div id="accessModal" class="modal-bg">
+    <div class="modal-card" style="width:min(760px,95vw)">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h3 style="margin:0">👑 講題專屬密碼與使用期限管理（單房隔離授權）</h3>
+        <button type="button" onclick="$('accessModal').classList.remove('show')" class="ghost xs">關閉</button>
+      </div>
+      <p class="muted" style="margin:0 0 12px">為借用老師開啟單一專屬講題房間並設定密碼與到期日；對方登入後<b>僅能管理該單一講題</b>，無法看到或修改您的其他講題（<code>demo</code> 固定為免密碼公開試用房）。</p>
+      <div class="card" style="background:#0c1426;margin-bottom:12px">
+        <div class="grid-2">
+          <div class="field">
+            <label>講題房間代碼（英數字、-、_）</label>
+            <input id="accRoomId" type="text" placeholder="例如：teacher-wang">
+          </div>
+          <div class="field">
+            <label>該講題專屬密碼</label>
+            <div class="row" style="gap:6px">
+              <input id="accPwd" type="text" placeholder="輸入或點擊隨機產生" style="flex:1">
+              <button type="button" id="accGenPwdBtn" class="ghost xs">🎲 隨機</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>借用人 / 講題備註（選填）</label>
+            <input id="accNote" type="text" placeholder="例如：王老師 12/20 物理研習">
+          </div>
+          <div class="field">
+            <label>使用到期日（選填，留空為不限期）</label>
+            <input id="accExpires" type="date">
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:6px">
+          <label class="row" style="gap:6px;cursor:pointer;font-size:13px">
+            <input id="accDisabled" type="checkbox" style="width:auto">
+            <span>暫停停用此講題密碼</span>
+          </label>
+          <div class="row">
+            <span id="accMsg" class="muted" style="font-size:12px"></span>
+            <button type="button" id="accSaveBtn" class="primary xs">💾 儲存講題權限</button>
+          </div>
+        </div>
+      </div>
+      <div id="accList" style="display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow-y:auto"></div>
+    </div>
+  </div>
+
   <!-- NotebookLM Google Sheets Prompt Modal -->
   <div id="promptModal" class="modal-bg">
     <div class="modal-card">
@@ -947,7 +1049,9 @@
     let geminiKey = sessionStorage.getItem('sdi_gemini_key') || '';
     $('geminiKeyInput').value = geminiKey;
     let state = null;
+    let authRole = '';
     let roomsList = [];
+    let roomAccessList = [];
     let currentRemoteToken = '';
     let hasServerGeminiKey = false;
     let hasBlobStorage = false;
@@ -969,8 +1073,8 @@
       }
       const r = await fetch(fullUrl, opts);
       const data = await r.json().catch(() => ({}));
-      if (r.status === 401) {
-        sessionStorage.removeItem('sdi_admin_pwd');
+      if (r.status === 401 || r.status === 403) {
+        if (r.status === 401) sessionStorage.removeItem('sdi_admin_pwd');
         $('loginView').style.display = 'block';
         $('mainView').style.display = 'none';
         throw new Error(data.message || '密碼錯誤');
@@ -979,19 +1083,26 @@
       return data;
     }
 
-    async function tryLogin(inputPwd) {
-      roomId = ($('roomInputLogin').value || 'main').trim() || 'main';
-      pwd = inputPwd;
+    async function tryLogin(inputPwd, targetOverride = '') {
+      roomId = (targetOverride || $('roomInputLogin').value || 'main').trim() || 'main';
+      $('roomInputLogin').value = roomId;
+      pwd = inputPwd || '';
+      $('loginErr').textContent = '';
       try {
         const res = await api('/api/admin/login', 'POST', { password: pwd });
-        sessionStorage.setItem('sdi_admin_pwd', pwd);
+        authRole = res.role || 'room';
+        if (pwd) sessionStorage.setItem('sdi_admin_pwd', pwd);
+        else sessionStorage.removeItem('sdi_admin_pwd');
+        history.replaceState(null, '', `/admin?room=${encodeURIComponent(roomId)}`);
         $('loginView').style.display = 'none';
         $('mainView').style.display = 'block';
         hasServerGeminiKey = Boolean(res.hasServerGeminiKey);
         hasBlobStorage = Boolean(res.hasBlobStorage);
         currentRemoteToken = res.remoteToken || '';
         roomsList = res.rooms || [];
+        roomAccessList = res.roomAccessList || [];
         state = res.state;
+        updateRoleUi();
         $('deckInput').value = state.deckUrl || '';
         $('configInput').value = state.configUrl || '';
         $('exportCsvLink').href = `/api/admin/export-csv?room=${encodeURIComponent(roomId)}`;
@@ -1003,6 +1114,146 @@
         $('loginErr').textContent = e.message;
       }
     }
+
+    function updateRoleUi() {
+      const rb = $('roleBadge');
+      if (authRole === 'master') {
+        rb.className = 'tag ok';
+        rb.textContent = '👑 超級管理員';
+      } else if (authRole === 'demo') {
+        rb.className = 'tag warn';
+        rb.textContent = '🧪 免費試用模式 (demo)';
+      } else {
+        rb.className = 'tag';
+        rb.textContent = '🔑 單一講題授權';
+      }
+      $('openAccessBtn').style.display = authRole === 'master' ? 'inline-flex' : 'none';
+      $('newRoomWrap').style.display = authRole === 'master' ? 'flex' : 'none';
+    }
+
+    function renderAccessList() {
+      const box = $('accList');
+      if (!box) return;
+      if (!roomAccessList.length) {
+        box.innerHTML = '<div class="muted" style="padding:10px;text-align:center">尚未設定任何個別講題密碼。可在上方新增要借給他人的專屬房間與密碼。</div>';
+        return;
+      }
+      const now = Date.now();
+      box.innerHTML = roomAccessList.map((a, idx) => {
+        const expMs = a.expiresAt ? Date.parse(a.expiresAt.length <= 10 ? `${a.expiresAt}T23:59:59+08:00` : a.expiresAt) : 0;
+        const isExpired = Boolean(expMs && now > expMs);
+        const statusTag = a.disabled
+          ? '<span class="tag bad">⏸ 已停用</span>'
+          : (isExpired ? '<span class="tag bad">⏳ 已到期</span>' : '<span class="tag ok">✅ 有效</span>');
+        return `<div class="q-item" style="cursor:default">
+          <div style="flex:1;min-width:0">
+            <div class="row" style="gap:6px;margin-bottom:4px">
+              <strong>${esc(a.roomId)}</strong>
+              ${statusTag}
+              <span class="tag">密碼：<code>${esc(a.password)}</code></span>
+              ${a.expiresAt ? `<span class="tag">到期：${esc(a.expiresAt)}</span>` : '<span class="tag">不限期</span>'}
+            </div>
+            ${a.note ? `<div class="muted" style="font-size:12px">${esc(a.note)}</div>` : ''}
+          </div>
+          <div class="row" style="gap:6px;flex-shrink:0">
+            <button type="button" class="sky xs" onclick="copyRoomDelivery(${idx})">📋 複製交付資訊</button>
+            <button type="button" class="ghost xs" onclick="fillAccessForm(${idx})">✏️</button>
+            <button type="button" class="bad xs" onclick="deleteRoomAccess('${esc(a.roomId)}')">🗑</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function fillAccessForm(idx) {
+      const a = roomAccessList[idx];
+      if (!a) return;
+      $('accRoomId').value = a.roomId;
+      $('accPwd').value = a.password || '';
+      $('accNote').value = a.note || '';
+      $('accExpires').value = a.expiresAt || '';
+      $('accDisabled').checked = Boolean(a.disabled);
+      $('accMsg').textContent = '';
+    }
+
+    async function copyRoomDelivery(idx) {
+      const a = roomAccessList[idx];
+      if (!a) return;
+      const origin = location.origin;
+      const r = encodeURIComponent(a.roomId);
+      const txt = [
+        `【互動簡報專屬講題開通通知】`,
+        `房間代碼：${a.roomId}${a.note ? `（${a.note}）` : ''}`,
+        `後台主控台：${origin}/admin?room=${r}`,
+        `專屬控場密碼：${a.password}`,
+        `大螢幕投影：${origin}/?room=${r}`,
+        `觀眾手機端：${origin}/m?room=${r}`,
+        a.expiresAt ? `使用期限：至 ${a.expiresAt} 止` : '使用期限：不限期',
+      ].join('\n');
+      await navigator.clipboard?.writeText(txt);
+      $('accMsg').textContent = `✓ 已複製「${a.roomId}」交付資訊，可直接貼到 LINE！`;
+    }
+
+    async function deleteRoomAccess(targetRoomId) {
+      if (!confirm(`確定移除「${targetRoomId}」的專屬密碼？（移除後僅剩超級管理員可進入）`)) return;
+      const res = await api('/api/admin/access', 'POST', { op: 'delete', targetRoomId });
+      roomAccessList = res.list || [];
+      if (res.rooms) { roomsList = res.rooms; renderRoomSwitcher(); }
+      renderAccessList();
+      $('accMsg').textContent = `✓ 已移除 ${targetRoomId} 權限`;
+    }
+
+    $('openAccessBtn').onclick = async () => {
+      $('accMsg').textContent = '';
+      try {
+        const res = await api('/api/admin/access');
+        roomAccessList = res.list || [];
+      } catch { }
+      renderAccessList();
+      $('accessModal').classList.add('show');
+    };
+
+    $('accGenPwdBtn').onclick = () => {
+      const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+      let out = '';
+      for (let i = 0; i < 8; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      $('accPwd').value = out;
+    };
+
+    $('accSaveBtn').onclick = async () => {
+      const targetRoomId = $('accRoomId').value.trim();
+      const password = $('accPwd').value.trim();
+      if (!targetRoomId || !password) {
+        $('accMsg').textContent = '請填寫房間代碼與專屬密碼';
+        return;
+      }
+      try {
+        const res = await api('/api/admin/access', 'POST', {
+          op: 'set',
+          targetRoomId,
+          password,
+          note: $('accNote').value.trim(),
+          expiresAt: $('accExpires').value,
+          disabled: $('accDisabled').checked,
+        });
+        roomAccessList = res.list || [];
+        if (res.rooms) { roomsList = res.rooms; renderRoomSwitcher(); }
+        renderAccessList();
+        $('accMsg').textContent = `✓ 已儲存「${targetRoomId}」專屬權限！`;
+      } catch (e) {
+        $('accMsg').textContent = `✕ ${e.message}`;
+      }
+    };
+
+    $('reloginBtn').onclick = () => {
+      sessionStorage.removeItem('sdi_admin_pwd');
+      pwd = '';
+      $('pwdInput').value = '';
+      $('loginErr').textContent = '';
+      $('mainView').style.display = 'none';
+      $('loginView').style.display = 'block';
+    };
+
+    $('demoEnterBtn').onclick = () => tryLogin('', 'demo');
 
     function renderRoomSwitcher() {
       const list = roomsList.slice();
@@ -1242,6 +1493,7 @@
     $('loginBtn').onclick = () => tryLogin($('pwdInput').value);
     $('pwdInput').onkeydown = e => { if (e.key === 'Enter') $('loginBtn').click(); };
     if (pwd) tryLogin(pwd);
+    else if (roomId === 'demo') tryLogin('', 'demo');
 
     $('geminiKeyInput').oninput = () => {
       geminiKey = $('geminiKeyInput').value.trim();
@@ -1667,12 +1919,19 @@
       const isSlide = mode === 'SLIDE';
       const isLinks = isSlide && layout === 'LINKS';
       const isHandoff = isSlide && layout === 'HANDOFF';
+      const isVideo = isSlide && layout === 'VIDEO';
+      const isEmbed = isSlide && layout === 'EMBED';
+      const isGallery = isSlide && layout === 'GALLERY';
+      const isSpecial = isLinks || isHandoff || isVideo || isEmbed || isGallery;
       $('edLayoutWrap').style.display = isSlide ? 'block' : 'none';
       $('edSlideFields').style.display = isSlide ? 'block' : 'none';
-      $('edBodyWrap').style.display = (isLinks || isHandoff) ? 'none' : 'block';
+      $('edBodyWrap').style.display = isSpecial ? 'none' : 'block';
       $('edLinksWrap').style.display = isLinks ? 'block' : 'none';
       $('edHandoffWrap').style.display = isHandoff ? 'block' : 'none';
-      $('edImgCardWrap').style.display = isLinks ? 'none' : 'block';
+      $('edVideoWrap').style.display = isVideo ? 'block' : 'none';
+      $('edEmbedWrap').style.display = isEmbed ? 'block' : 'none';
+      $('edGalleryWrap').style.display = isGallery ? 'block' : 'none';
+      $('edImgCardWrap').style.display = (isLinks || isVideo || isEmbed || isGallery) ? 'none' : 'block';
       $('edInterFields').style.display = isSlide ? 'none' : 'block';
       const isMyth = mode === 'MYTH';
       $('edMythExtra').style.display = isMyth ? 'grid' : 'none';
@@ -1703,6 +1962,28 @@
         $('edImgMsg').textContent = '✕ 上傳失敗：' + e.message;
       }
       $('edUploadImg').value = '';
+    };
+
+    $('edUploadGalleryImgs').onchange = async () => {
+      const files = Array.from($('edUploadGalleryImgs').files || []);
+      if (!files.length) return;
+      $('edGalleryMsg').textContent = `正在上傳 ${files.length} 張輪播照片...`;
+      const added = [];
+      for (let i = 0; i < files.length; i++) {
+        try {
+          const dataUrl = await fileToCompressedDataUrl(files[i]);
+          const up = await api('/api/admin/upload-media', 'POST', { dataUrl, filenamePrefix: `gal_${i + 1}` });
+          if (up?.url) added.push(up.url);
+        } catch (e) {
+          $('edGalleryMsg').textContent = `⚠ 第 ${i + 1} 張上傳失敗：${e.message}`;
+        }
+      }
+      if (added.length) {
+        const cur = $('edGalleryUrls').value.trim();
+        $('edGalleryUrls').value = (cur ? cur + '\n' : '') + added.join('\n');
+        $('edGalleryMsg').textContent = `✓ 已成功加入 ${added.length} 張照片！記得按下方儲存`;
+      }
+      $('edUploadGalleryImgs').value = '';
     };
 
     $('edAiGenBtn').onclick = async () => {
@@ -1737,6 +2018,18 @@
       $('edHandoffUrl').value = hSpec.url || '';
       $('edHandoffBtnLbl').value = hSpec.btnLabel || (presetLayout === 'HANDOFF' ? '前往' : '');
       $('edHandoffDesc').value = hSpec.desc || '';
+      const vSpec = item?.videoSpec || {};
+      $('edVideoUrl').value = vSpec.url || '';
+      $('edVideoStart').value = vSpec.startSec || 0;
+      $('edVideoCaption').value = vSpec.caption || '';
+      const eSpec = item?.embedSpec || {};
+      $('edEmbedUrl').value = eSpec.url || '';
+      $('edEmbedCaption').value = eSpec.caption || '';
+      const gSpec = item?.gallerySpec || {};
+      $('edGalleryUrls').value = (gSpec.images || []).join('\n');
+      $('edGallerySec').value = gSpec.intervalSec || 5;
+      $('edGalleryMusic').value = gSpec.musicUrl || '';
+      $('edGalleryMsg').textContent = '';
       edLinksData = item?.linksSpec?.links?.length
         ? item.linksSpec.links.map(l => ({ ...l }))
         : [{ tag: 'STEP 01', title: '', url: '', desc: '', slug: '' }];
@@ -1781,6 +2074,20 @@
         const hBtn = cleanField($('edHandoffBtnLbl').value) || '前往';
         const hDesc = cleanField($('edHandoffDesc').value);
         bodyVal = [hBtn, hUrl, hDesc].filter(Boolean).join(' | ');
+      } else if (mode === 'SLIDE' && layout === 'VIDEO') {
+        const vUrl = $('edVideoUrl').value.trim();
+        const vStart = Number($('edVideoStart').value) || 0;
+        const vCap = $('edVideoCaption').value.replace(/\|/g, ' ').trim();
+        bodyVal = [vUrl, vStart > 0 ? `start:${vStart}` : '', vCap].filter(Boolean).join(' | ');
+      } else if (mode === 'SLIDE' && layout === 'EMBED') {
+        const eUrl = $('edEmbedUrl').value.trim();
+        const eCap = $('edEmbedCaption').value.replace(/\|/g, ' ').trim();
+        bodyVal = [eUrl, eCap].filter(Boolean).join(' | ');
+      } else if (mode === 'SLIDE' && layout === 'GALLERY') {
+        const urls = $('edGalleryUrls').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        const sec = Math.max(2, Math.min(60, Number($('edGallerySec').value) || 5));
+        const mus = $('edGalleryMusic').value.trim();
+        bodyVal = [...urls, `interval:${sec}`, mus ? `music:${mus}` : ''].filter(Boolean).join(' | ');
       }
       const slideData = {
         mode,
@@ -1956,7 +2263,7 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
     }
 
     async function refresh() {
-      if (!pwd || $('mainView').style.display === 'none') return;
+      if ((authRole !== 'demo' && !pwd) || $('mainView').style.display === 'none') return;
       try {
         state = await api('/api/admin/state');
         render();

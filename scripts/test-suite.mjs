@@ -429,6 +429,101 @@ async function runTests() {
     const nextHandoffJson = await nextHandoffRes.json();
     assert.ok(nextHandoffJson.state.handoffTriggerAt > 0, 'next on final HANDOFF slide should set handoffTriggerAt');
 
+    // Phase A tests: VIDEO, EMBED, GALLERY on demo room (passwordless!)
+    const demoLoginRes = await fetch(`${base}/api/admin/login?room=demo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: 'demo', password: '' }),
+    });
+    assert.equal(demoLoginRes.status, 200, 'demo room should allow passwordless admin login');
+    const demoLoginJson = await demoLoginRes.json();
+    assert.equal(demoLoginJson.role, 'demo');
+    assert.deepEqual(demoLoginJson.rooms.map((r) => r.roomId), ['demo'], 'demo role must not see other rooms');
+
+    // Upsert VIDEO, EMBED, GALLERY into demo room without password
+    const demoUpserts = [
+      {
+        mode: 'SLIDE',
+        layout: 'VIDEO',
+        title: 'YouTube 教學影片',
+        body: 'https://youtu.be/dQw4w9WgXcQ?t=42 | 精彩開場影片',
+      },
+      {
+        mode: 'SLIDE',
+        layout: 'EMBED',
+        title: '互動網頁嵌入',
+        body: 'https://example.com/demo | 內嵌操作頁',
+      },
+      {
+        mode: 'SLIDE',
+        layout: 'GALLERY',
+        title: '活動照片輪播',
+        body: '/assets/sea-cover-1.webp | /assets/sea-warmup-2.webp | interval:4 | music:https://youtu.be/dQw4w9WgXcQ',
+      },
+    ];
+    for (const slideData of demoUpserts) {
+      const up = await fetch(`${base}/api/admin/deck-edit?room=demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: 'demo', op: 'upsert', afterIndex: 0, jumpToNew: true, slideData }),
+      });
+      assert.equal(up.status, 200);
+    }
+    const demoStage = await (await fetch(`${base}/api/stage-state?room=demo`)).json();
+    assert.equal(demoStage.layout, 'GALLERY');
+    assert.equal(demoStage.gallerySpec.images.length, 2);
+    assert.equal(demoStage.gallerySpec.intervalSec, 4);
+    assert.equal(demoStage.gallerySpec.musicYoutubeId, 'dQw4w9WgXcQ');
+    assert.ok(demoStage.embedUrls.some((e) => e.url === 'https://example.com/demo'));
+
+    // Phase B tests: Master creates per-room password, borrower is isolated to that room & respects expiry
+    const setAccRes = await fetch(`${base}/api/admin/access?room=main`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({
+        op: 'set',
+        targetRoomId: 'guest-wang',
+        password: 'wang-secret',
+        note: '王老師專場',
+        expiresAt: '2099-12-31',
+        disabled: false,
+      }),
+    });
+    assert.equal(setAccRes.status, 200);
+
+    const guestOk = await fetch(`${base}/api/admin/login?room=guest-wang`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: 'guest-wang', password: 'wang-secret' }),
+    });
+    assert.equal(guestOk.status, 200);
+    const guestOkJson = await guestOk.json();
+    assert.equal(guestOkJson.role, 'room');
+    assert.deepEqual(guestOkJson.rooms.map((r) => r.roomId), ['guest-wang'], 'room borrower must only see own room');
+
+    const guestCrossDenied = await fetch(`${base}/api/admin/state?room=sea`, {
+      headers: { 'x-admin-password': 'wang-secret' },
+    });
+    assert.equal(guestCrossDenied.status, 401, 'guest-wang password must not access sea room');
+
+    // Expired room password should be rejected with 403
+    await fetch(`${base}/api/admin/access?room=main`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({
+        op: 'set',
+        targetRoomId: 'guest-expired',
+        password: 'exp-secret',
+        expiresAt: '2020-01-01',
+      }),
+    });
+    const expDenied = await fetch(`${base}/api/admin/login?room=guest-expired`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: 'guest-expired', password: 'exp-secret' }),
+    });
+    assert.equal(expDenied.status, 403, 'expired room password must return 403');
+
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
       const aRes = await fetch(`${base}${asset}`);

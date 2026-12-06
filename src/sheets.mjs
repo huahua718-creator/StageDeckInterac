@@ -27,6 +27,9 @@ export const VALID_LAYOUTS = new Set([
   'CARDS',
   'LINKS',
   'HANDOFF',
+  'VIDEO',
+  'EMBED',
+  'GALLERY',
 ]);
 
 export const VALID_THEMES = new Set([
@@ -391,6 +394,133 @@ export function parseHandoffSpec(body, mediaUrl = '') {
   };
 }
 
+/**
+ * Extract YouTube video ID and optional start time (in seconds) from common YouTube URL formats.
+ */
+export function parseYouTubeInfo(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return { youtubeId: '', startSec: 0 };
+  let youtubeId = '';
+  const m =
+    s.match(/(?:youtube\.com\/watch\?[^#\s]*[?&]v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/i) ||
+    (/^[a-zA-Z0-9_-]{11}$/.test(s) ? [s, s] : null);
+  if (m) youtubeId = m[1];
+  let startSec = 0;
+  const tm = s.match(/[?&](?:t|start)=([0-9hms]+)/i);
+  if (tm) {
+    const rawT = tm[1].toLowerCase();
+    if (/^\d+$/.test(rawT)) {
+      startSec = Number.parseInt(rawT, 10) || 0;
+    } else {
+      const h = Number.parseInt((rawT.match(/(\d+)h/) || [])[1] || '0', 10);
+      const min = Number.parseInt((rawT.match(/(\d+)m/) || [])[1] || '0', 10);
+      const sec = Number.parseInt((rawT.match(/(\d+)s/) || [])[1] || '0', 10);
+      startSec = h * 3600 + min * 60 + sec;
+    }
+  }
+  return { youtubeId, startSec };
+}
+
+/**
+ * Parse VIDEO body text into { url, youtubeId, embedUrl, startSec, caption }.
+ */
+export function parseVideoSpec(body, mediaUrl = '') {
+  const raw = String(body || '').replace(/\\n/g, '\n').trim();
+  const parts = raw.split(/\n|\|/).map((s) => s.trim()).filter(Boolean);
+  let url = '';
+  let explicitStart = 0;
+  const notes = [];
+  for (const p of parts) {
+    const sm = p.match(/^(?:start|t)\s*[:：]\s*(\d+)$/i);
+    if (sm) {
+      explicitStart = Number.parseInt(sm[1], 10) || 0;
+      continue;
+    }
+    const u = normalizeLinkUrl(p);
+    if (!url && u) {
+      url = u;
+    } else {
+      notes.push(p);
+    }
+  }
+  if (!url) url = normalizeLinkUrl(mediaUrl);
+  const yt = parseYouTubeInfo(url);
+  const startSec = explicitStart || yt.startSec || 0;
+  const embedUrl = yt.youtubeId
+    ? `https://www.youtube.com/embed/${yt.youtubeId}?rel=0&modestbranding=1&enablejsapi=1${startSec > 0 ? `&start=${startSec}` : ''}`
+    : '';
+  return {
+    url,
+    youtubeId: yt.youtubeId,
+    embedUrl,
+    startSec,
+    caption: notes.join(' · '),
+  };
+}
+
+/**
+ * Parse EMBED body text into { url, caption }.
+ */
+export function parseEmbedSpec(body, mediaUrl = '') {
+  const raw = String(body || '').replace(/\\n/g, '\n').trim();
+  const parts = raw.split(/\n|\|/).map((s) => s.trim()).filter(Boolean);
+  let url = '';
+  const notes = [];
+  for (const p of parts) {
+    const u = normalizeLinkUrl(p);
+    if (!url && u) url = u;
+    else notes.push(p);
+  }
+  if (!url) url = normalizeLinkUrl(mediaUrl);
+  return {
+    url,
+    caption: notes.join(' · '),
+  };
+}
+
+/**
+ * Parse GALLERY body text into { images, intervalSec, musicUrl, musicYoutubeId, musicEmbedUrl }.
+ * Supports image URLs separated by "|" or newlines, plus optional "interval:5" and "music:https://youtu.be/...".
+ */
+export function parseGallerySpec(body, mediaUrl = '') {
+  const raw = String(body || '').replace(/\\n/g, '\n').trim();
+  const parts = raw.split(/\n|\|/).map((s) => s.trim()).filter(Boolean);
+  const images = [];
+  let intervalSec = 5;
+  let musicUrl = '';
+  for (const p of parts) {
+    const im = p.match(/^(?:interval|sec|delay)\s*[:：]\s*(\d+)$/i);
+    if (im) {
+      intervalSec = Math.max(2, Math.min(60, Number.parseInt(im[1], 10) || 5));
+      continue;
+    }
+    const mm = p.match(/^(?:music|bgm|audio|youtube)\s*[:：]\s*(.+)$/i);
+    if (mm) {
+      musicUrl = mm[1].trim();
+      continue;
+    }
+    if (/youtube\.com|youtu\.be/i.test(p)) {
+      if (!musicUrl) musicUrl = p;
+      continue;
+    }
+    const img = normalizeMediaUrl(p);
+    if (img) images.push(img);
+  }
+  const fallbackImg = normalizeMediaUrl(mediaUrl);
+  if (fallbackImg && !images.includes(fallbackImg)) images.unshift(fallbackImg);
+  const yt = parseYouTubeInfo(musicUrl);
+  const musicEmbedUrl = yt.youtubeId
+    ? `https://www.youtube.com/embed/${yt.youtubeId}?autoplay=1&loop=1&playlist=${yt.youtubeId}&enablejsapi=1${yt.startSec > 0 ? `&start=${yt.startSec}` : ''}`
+    : '';
+  return {
+    images,
+    intervalSec,
+    musicUrl,
+    musicYoutubeId: yt.youtubeId,
+    musicEmbedUrl,
+  };
+}
+
 export function extractDeckLinks(deck = []) {
   const out = [];
   const seenSlugs = new Set();
@@ -437,6 +567,9 @@ function buildSlideObject({
   cardsSpec = null,
   linksSpec = null,
   handoffSpec = null,
+  videoSpec = null,
+  embedSpec = null,
+  gallerySpec = null,
   rIdx = 1,
 }) {
   const cleanBody = String(body || '').replace(/\\n/g, '\n');
@@ -482,6 +615,21 @@ function buildSlideObject({
       ? handoffSpec || parseHandoffSpec(cleanBody, mediaUrl)
       : null;
 
+  const resolvedVideo =
+    normMode === 'SLIDE' && normLayout === 'VIDEO'
+      ? videoSpec || parseVideoSpec(cleanBody, mediaUrl)
+      : null;
+
+  const resolvedEmbed =
+    normMode === 'SLIDE' && normLayout === 'EMBED'
+      ? embedSpec || parseEmbedSpec(cleanBody, mediaUrl)
+      : null;
+
+  const resolvedGallery =
+    normMode === 'SLIDE' && normLayout === 'GALLERY'
+      ? gallerySpec || parseGallerySpec(cleanBody, mediaUrl)
+      : null;
+
   return {
     id: `s_${order}_${normMode}_${rIdx}`,
     order,
@@ -497,6 +645,9 @@ function buildSlideObject({
     cardsSpec: resolvedCards,
     linksSpec: resolvedLinks,
     handoffSpec: resolvedHandoff,
+    videoSpec: resolvedVideo,
+    embedSpec: resolvedEmbed,
+    gallerySpec: resolvedGallery,
     mediaUrl: normalizeMediaUrl(mediaUrl),
     imagePrompt: String(imagePrompt || '').trim(),
     options,

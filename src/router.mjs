@@ -166,14 +166,49 @@ export async function createAppContext() {
     store.subscribe(roomId, (ev) => scheduleRoomBroadcast(roomId, ev));
   }
 
-  function isAuthorized(req, body) {
-    const headerPass = req.headers['x-admin-password'] || '';
-    const pass = headerPass || body?.password || '';
-    return pass === adminPassword || pass === remoteToken;
+  function getRoomRemoteToken(targetRoom, roomPwd) {
+    return crypto
+      .createHash('sha256')
+      .update(`sdi-room-remote:${sanitizeRoomId(targetRoom)}:${roomPwd}`)
+      .digest('hex')
+      .slice(0, 12);
   }
 
-  function isStagePresenterAuthorized(req, body) {
-    if (isAuthorized(req, body)) return true;
+  async function getAuthRole(req, body, targetRoom) {
+    const cleanRoom = sanitizeRoomId(targetRoom);
+    const headerPass = String(req.headers['x-admin-password'] || '').trim();
+    const pass = headerPass || String(body?.password || '').trim();
+
+    if (pass && (pass === adminPassword || pass === remoteToken)) {
+      return { ok: true, role: 'master', roomToken: remoteToken };
+    }
+    if (cleanRoom === 'demo') {
+      return { ok: true, role: 'demo', roomToken: '' };
+    }
+    if (pass) {
+      const access = await store.getRoomAccess(cleanRoom);
+      if (access && access.password) {
+        const expectedToken = getRoomRemoteToken(cleanRoom, access.password);
+        if (pass === access.password || pass === expectedToken) {
+          if (access.disabled) {
+            return { ok: false, status: 403, message: '此講題權限已暫停使用，請聯繫管理員' };
+          }
+          if (access.expiresAt) {
+            const expMs = Date.parse(access.expiresAt.length <= 10 ? `${access.expiresAt}T23:59:59+08:00` : access.expiresAt);
+            if (Number.isFinite(expMs) && Date.now() > expMs) {
+              return { ok: false, status: 403, message: `此講題使用期限（${access.expiresAt}）已到期，請聯繫管理員` };
+            }
+          }
+          return { ok: true, role: 'room', roomToken: expectedToken, access };
+        }
+      }
+    }
+    return { ok: false, status: 401, message: '控場密碼錯誤（或此講題尚未開通專屬權限）' };
+  }
+
+  async function isStagePresenterAuthorized(req, body, targetRoom) {
+    const auth = await getAuthRole(req, body, targetRoom);
+    if (auth.ok) return true;
     const host = String(req.headers.host || '');
     if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) return true;
     return false;
@@ -392,10 +427,10 @@ export async function createAppContext() {
       // Stage presenter & hotkeys (nextStep, prevSlide, goto, toggleQr, reload, burst, adjust)
       if (req.method === 'POST' && pathname === '/api/stage/control') {
         const body = await readJsonBody(req);
-        if (!isStagePresenterAuthorized(req, body)) {
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        if (!(await isStagePresenterAuthorized(req, body, targetRoom))) {
           return sendJson(res, 401, { ok: false, message: '請輸入講師控場密碼以同步全場' });
         }
-        const targetRoom = sanitizeRoomId(body.roomId || roomId);
         const { action } = body;
         if (action === 'next') await store.nextStep(targetRoom);
         else if (action === 'prev') await store.prevSlide(targetRoom);
@@ -420,36 +455,94 @@ export async function createAppContext() {
       // Admin Auth
       if (req.method === 'POST' && pathname === '/api/admin/login') {
         const body = await readJsonBody(req);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '控場密碼錯誤' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '控場密碼錯誤' });
+        }
+        const adminState = await store.getAdminState(targetRoom);
+        const visibleRooms =
+          auth.role === 'master'
+            ? await store.listRooms()
+            : [{ roomId: targetRoom, title: adminState.config?.event_title || targetRoom, total: adminState.total || 0 }];
         return sendJson(res, 200, {
           ok: true,
-          remoteToken,
+          role: auth.role,
+          remoteToken: auth.roomToken || '',
           hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY),
           hasBlobStorage: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
-          rooms: await store.listRooms(),
-          state: await store.getAdminState(targetRoom),
+          rooms: visibleRooms,
+          roomAccessList: auth.role === 'master' ? await store.listRoomAccess() : [],
+          state: adminState,
         });
       }
 
       // Admin Rooms List
       if (req.method === 'GET' && pathname === '/api/admin/rooms') {
-        if (!isAuthorized(req, null)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
+        const auth = await getAuthRole(req, null, roomId);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
-        return sendJson(res, 200, { ok: true, rooms: await store.listRooms() });
+        if (auth.role !== 'master') {
+          const st = await store.getAdminState(roomId);
+          return sendJson(res, 200, {
+            ok: true,
+            role: auth.role,
+            rooms: [{ roomId, title: st.config?.event_title || roomId, total: st.total || 0 }],
+          });
+        }
+        return sendJson(res, 200, { ok: true, role: 'master', rooms: await store.listRooms() });
+      }
+
+      // Master-only Room Access Management
+      if (req.method === 'GET' && pathname === '/api/admin/access') {
+        const auth = await getAuthRole(req, null, roomId);
+        if (!auth.ok || auth.role !== 'master') {
+          return sendJson(res, 403, { ok: false, message: '僅超級管理員可管理講題權限' });
+        }
+        return sendJson(res, 200, { ok: true, list: await store.listRoomAccess() });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/admin/access') {
+        const body = await readJsonBody(req);
+        const auth = await getAuthRole(req, body, roomId);
+        if (!auth.ok || auth.role !== 'master') {
+          return sendJson(res, 403, { ok: false, message: '僅超級管理員可管理講題權限' });
+        }
+        const targetRoomId = sanitizeRoomId(body.targetRoomId || '');
+        if (!targetRoomId || targetRoomId === 'demo') {
+          return sendJson(res, 400, { ok: false, message: '請輸入有效的講題房間代碼（demo 為公開試用房不可設密碼）' });
+        }
+        if (body.op === 'delete') {
+          await store.deleteRoomAccess(targetRoomId);
+        } else {
+          if (!String(body.password || '').trim()) {
+            return sendJson(res, 400, { ok: false, message: '請設定該講題的專屬密碼' });
+          }
+          await store.setRoomAccess(targetRoomId, {
+            password: body.password,
+            note: body.note || '',
+            expiresAt: body.expiresAt || '',
+            disabled: Boolean(body.disabled),
+          });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          list: await store.listRoomAccess(),
+          rooms: await store.listRooms(),
+        });
       }
 
       // Admin State
       if (req.method === 'GET' && pathname === '/api/admin/state') {
-        if (!isAuthorized(req, null)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
+        const auth = await getAuthRole(req, null, roomId);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
         return sendJson(res, 200, {
           ...(await store.getAdminState(roomId)),
-          remoteToken,
+          role: auth.role,
+          remoteToken: auth.roomToken || '',
           hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY),
           hasBlobStorage: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
         });
@@ -458,10 +551,11 @@ export async function createAppContext() {
       // Admin Control
       if (req.method === 'POST' && pathname === '/api/admin/control') {
         const body = await readJsonBody(req);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
         const { action } = body;
 
         if (action === 'next') await store.nextStep(targetRoom);
@@ -486,10 +580,11 @@ export async function createAppContext() {
       // Admin Google Sheets Hot Reload
       if (req.method === 'POST' && pathname === '/api/admin/sheet') {
         const body = await readJsonBody(req);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
         const deckUrl = String(body.deckUrl || body.sheetUrl || '').trim();
         const configUrl = String(body.configUrl || '').trim();
         const loaded = await loadDeckPackage({ deckUrl, configUrl });
@@ -505,10 +600,11 @@ export async function createAppContext() {
       // Admin Built-in Preset Switch
       if (req.method === 'POST' && pathname === '/api/admin/preset') {
         const body = await readJsonBody(req);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
         const loaded = await loadPreset(body.presetId);
         await store.setDeckPackage(targetRoom, loaded, { explicitLock: true });
         return sendJson(res, 200, {
@@ -522,10 +618,11 @@ export async function createAppContext() {
       // Admin Direct CSV Upload Import
       if (req.method === 'POST' && pathname === '/api/admin/upload-csv') {
         const body = await readJsonBody(req, 524288);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
         const loaded = loadDeckFromCsvTexts({
           deckCsv: String(body.deckCsv || ''),
           configCsv: String(body.configCsv || ''),
@@ -543,8 +640,10 @@ export async function createAppContext() {
       // Admin Upload Slide Image / PDF Page to Vercel Blob (or local uploads)
       if (req.method === 'POST' && pathname === '/api/admin/upload-media') {
         const body = await readJsonBody(req, 4500000);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
         const saved = await saveDataUrlImage({
           dataUrl: body.dataUrl,
@@ -556,10 +655,11 @@ export async function createAppContext() {
       // Admin Batch Visual Metaphor Prompt Generator (fast text model)
       if (req.method === 'POST' && pathname === '/api/admin/generate-prompts') {
         const body = await readJsonBody(req);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
         const curState = await store.getAdminState(targetRoom);
         const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
         const prompts = await generateBatchImagePrompts({
@@ -575,10 +675,11 @@ export async function createAppContext() {
       // Admin AI Generate Illustration (Gemini Nano Banana 2.1 -> SVG fallback -> Vercel Blob)
       if (req.method === 'POST' && pathname === '/api/admin/generate-image') {
         const body = await readJsonBody(req);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
         const curState = await store.getAdminState(targetRoom);
         const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
         const saved = await generateSlideIllustration({
@@ -609,10 +710,11 @@ export async function createAppContext() {
       // Admin Visual Deck Editor (upsert, move, delete, batchSlides, updateConfig)
       if (req.method === 'POST' && pathname === '/api/admin/deck-edit') {
         const body = await readJsonBody(req, 2097152);
-        if (!isAuthorized(req, body)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
-        }
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
         if (body.op === 'updateConfig') {
           await store.updateConfig(targetRoom, body.config || {});
         } else {
@@ -626,8 +728,9 @@ export async function createAppContext() {
 
       // Admin Export current deck as CSV
       if (req.method === 'GET' && pathname === '/api/admin/export-csv') {
-        if (!isAuthorized(req, null)) {
-          return sendJson(res, 401, { ok: false, message: '未授權' });
+        const auth = await getAuthRole(req, null, roomId);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
         const st = await store.getAdminState(roomId);
         const csv = deckToCsvText(st.deckList || []);
