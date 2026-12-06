@@ -1,46 +1,73 @@
 # StageDeckInteract — 通用型全網頁互動簡報與千人即時互動系統
 
-將「簡報播放（`SLIDE`）」與「六大現場即時互動視覺引擎」整合於單一網頁狀態機中，採用 **Google Sheets 即後台（Zero-Code CMS）** 的設定與程式分離架構。講者只需使用無線簡報筆即可全程推進，觀眾掃描一次 QR Code，手機端自動於「隨身筆記講義（支援收藏與匯出）」與「即時互動遙控器」之間無縫切換。
+將「簡報播放（`SLIDE`）」與「六大現場即時互動視覺引擎」整合於單一網頁狀態機中，支援 **視覺化編排器**、**PDF 拖曳切圖** 與 **Google Sheets 即後台（Zero-Code CMS）**。講者只需使用無線簡報筆或手機遙控器即可全程推進，觀眾掃描一次 QR Code，手機端即自動於「隨身筆記講義（支援收藏與匯出）」與「即時互動遙控器」之間無縫切換。
 
 ---
 
 ## 一、 核心功能特色
 
-1. **八大內建簡報版型 (`SLIDE`)**：
-   - `COVER`：封面與開場版型（右側內建高對比大型 QR Code 卡片）
-   - `QUOTE`：金句引言版型（支援 `|` 分隔原文與翻譯）
-   - `BULLETS`：漸進式條列版型（按簡報筆逐點淡入展開，全數展開後自動切下一頁）
-   - `SPLIT`：雙欄對比版型（`::` 分隔左右兩欄，欄內支援 `|` 條列）
-   - `MEDIA`：全幅圖解版型（自動轉換 Google Drive 分享連結為直連圖片並預載）
-   - `DIAGRAM`：**Mermaid 即時向量繪圖**（流程圖、心智圖、時序圖，免截圖自動適配深淺色主題）
-   - `CHART`：**動態數據圖表引擎**（支援 `bar` 長條圖、`pie`/`donut` 圓餅圖、`line` 折線圖、`radar` 雷達圖）
-   - `CARDS`：**結構化資訊圖卡**（自動排版 3~4 步驟流程卡與對比卡片）
-2. **六大 60 FPS 即時互動視覺模組**：
-   - `BUBBLE`：物理碰撞氣泡圖（彈性碰撞、半徑依票數開根號膨脹、第一名皇冠光環）
-   - `SPECTRUM`：理念天平 / 雙向拔河（連續傾向滑桿與即時傾斜天平）
-   - `MYTH`：破除迷思限時競賽（`READY` → `VOTING` 保密倒數 → `REVEALED` 正誤圓環與解析）
-   - `QUADRANT`：二維心態落點矩陣（千人粒子飛入、熱力聚合與全場平均重心）
-   - `TREE`：星空共育願景之樹（流光飛向樹梢綻放為發光葉片）
-   - `DANMAKU`：滾動彈幕 × 講者聚焦牆（敏感詞過濾、後台審核與中央聚焦 Spotlight）
-3. **手機端輕量化設計（< 25 KB）**：無外部重型字型與圖表庫，支援 `SLIDE` 重點收藏（`localStorage`）與一鍵複製 / 匯出 `.txt` 筆記。
-4. **多房間與雙架構儲存**：
-   - **本機 / 常駐 Node.js**：開箱即用 `MemoryRoomStore` + SSE 即時推播。
-   - **Vercel Serverless + Upstash Redis**：設定 `UPSTASH_REDIS_REST_URL` 與 `UPSTASH_REDIS_REST_TOKEN`（或 Vercel Marketplace 綁定 Upstash），搭配 CDN `s-maxage=1` 緩衝，支援 1,000 ~ 3,000 人高併發零掉票、冪等性 UUID 去重。
+### 1. 十三種內建簡報版型 (`SLIDE`)
+- **`COVER`**：封面與開場版型（右側內建高對比大型 QR Code 卡片，點擊可全螢幕放大）
+- **`QUOTE`**：金句引言版型（支援 `|` 分隔原文與翻譯，可搭配右圖）
+- **`BULLETS`**：漸進式條列版型（按簡報筆逐點淡入展開，全數展開後自動切下一頁）
+- **`SPLIT`**：雙欄對比版型（`::` 分隔左右兩欄，欄內支援 `|` 條列）
+- **`MEDIA`**：全幅圖片 / PDF 投影頁（自動轉換 Google Drive 分享連結；內文開頭加上 `JOIN_QR` 可啟用「左圖右大 QR」雙欄模式）
+- **`DIAGRAM`**：**Mermaid 即時向量繪圖**（流程圖、心智圖、時序圖，免截圖自動適配深淺色主題）
+- **`CHART`**：**動態數據圖表引擎**（支援 `bar` 長條圖、`pie`/`donut` 圓餅圖、`line` 折線圖、`radar` 雷達圖）
+- **`CARDS`**：**結構化資訊圖卡**（自動排版 3~4 步驟流程卡與分類卡片）
+- **`LINKS`**：**實作網址傳送門**（大螢幕自動產生各連結 QR Code；筆電端 `/pc` 一鍵開啟並追蹤實作勾選進度）
+- **`HANDOFF`**：**Canva / 外部簡報極簡跳轉頁**（展示端僅保留標題與單一「前往」按鈕，支援開新分頁、快捷鍵 `[P]` 會前預載不重載切換，以及點「下一頁」直接跳轉）
+- **`VIDEO`**：**YouTube 影片直接播放頁**（貼上 YouTube 連結即可大螢幕內嵌播放，支援起始秒數設定）
+- **`EMBED`**：**網頁 `iframe` 內嵌頁**（背景常駐 `iframe` 池，切到別頁再切回來 0 秒不重載並保留畫面狀態；頂部保留懸浮翻頁列不怕失焦）
+- **`GALLERY`**：**照片自動輪播 ＋ YouTube 背景音樂頁**（支援後台一次批量上傳多張照片、自訂切換秒數與 YouTube 循環背景音樂）
+
+### 2. 六大 60 FPS 即時互動視覺引擎
+- **`BUBBLE`（重力碰撞氣泡圖）**：模擬重力環境與彈性碰撞，新票湧入時氣泡放大並向上彈跳撞開鄰近氣泡；自動斷行與深色描邊確保深淺主題皆高對比清晰。
+- **`SPECTRUM`（等臂天秤落沙）**：票數進入時於左右秤盤上方灑下沙粒累積成沙堆，天秤依重量傾斜回彈；手機端採等寬雙欄對稱排版，中立點精準置中。
+- **`MYTH`（破除迷思限時競賽）**：`READY` → `VOTING`（保密倒數）→ `REVEALED`（答對率圓環與解析揭曉）。
+- **`QUADRANT`（二維落點矩陣）**：千人粒子飛入聚合與全場平均重心，大螢幕與手機端 X / Y 軸皆清楚標註「低 ➔ 高」。
+- **`TREE`（願景樹 × 銀河星空）**：前 100 顆光點不重疊地綻放於樹枝間隙，第 101～1,200 顆匯聚成橫跨樹後方的弧形銀河星帶並漸亮背景；手機端支援自訂前 5 個快捷關鍵字標籤。
+- **`DANMAKU`（滾動彈幕 × 講者聚焦）**：敏感詞過濾、後台審核隱藏與一鍵中央 Spotlight 聚焦。
+
+### 3. 舞台與手機端貼心設計
+- **大螢幕極簡控場（`/`）**：底部工具列支援「`▾ 收合`」最小化（用手機控場時畫面完全乾淨）；右上角浮動 QR Code 支援「`－` 最小化」與「`⛶` 全螢幕放大」；互動題自動隱藏作答說明副標保持版面簡潔。
+- **輕量手機端（`/m`，約 43 KB）與筆電端（`/pc`）**：大字體好閱讀，內建「`📲 分享QR`」讓現場觀眾互相掃描加入，以及重點收藏與 `.txt` 筆記匯出。
+- **四大內建主題**：`DARK_NEBULA`（深邃星空）、`CLEAN_LIGHT`（簡約明亮）、`WARM_PAPER`（暖黃手帳 PDF 風）、`TECH_GRID`（科技網格）。
 
 ---
 
-## 二、 快速啟動（本機開發與測試）
+## 二、 公開試用版（`demo`）與講題權限分級
+
+系統內建 **「公開試用房 ＋ 超級管理員 × 單一講題專屬密碼」** 權限架構，適合對外展示或安全借用給其他講師：
+
+1. **免密碼公開試用頁（`demo` 房）**：
+   - 任何人皆可免密碼進入試用，體驗完整 15 頁功能展示（涵蓋所有版型與六大互動）：
+     - **試用後台主控台**：`/admin?room=demo`（點擊登入頁「🧪 免密碼進入 demo 公開試用展示房」亦可直接進入）
+     - **試用大螢幕端**：`/?room=demo`
+     - **試用手機端**：`/m?room=demo`
+   - 試用房與正式講題**完全隔離**，試用者看不到其他講題清單，也無法修改任何其他房間。
+2. **超級管理員（Master）與單一講題授權**：
+   - 使用環境變數 `ADMIN_PASSWORD` 登入 `/admin` 後，即為 **👑 超級管理員**，可自由切換所有房間，並在頂部開啟 **「👑 講題權限管理」** 面板：
+     - **建立單一專屬講題房間**：自訂房號（如 `teacher-wang`）與專屬密碼（可隨機產生）。
+     - **時間限制與停用開關**：可設定使用到期日（過期自動鎖定回傳 `403`）或隨時一鍵停用。
+     - **一鍵複製交付資訊**：自動產生該講題的大螢幕、手機端、後台網址與專屬密碼，直接貼給借用講師即可；對方登入後僅能操作該單一房間，完全隔離不互踩。
+
+---
+
+## 三、 快速啟動（本機開發與測試）
 
 ```bash
 npm install
+cp .env.example .env   # 可於 .env 修改 ADMIN_PASSWORD
 npm start
 ```
 
 啟動後可開啟：
+- **公開試用展示（免密碼）**：`http://localhost:3000/admin?room=demo`
 - **大螢幕投影端 (`/`)**：`http://localhost:3000/?room=main`（支援 `?sheet=編碼後的CSV網址`）
-- **觀眾手機端 (`/m`)**：`http://<區網IP>:3000/m?room=main`
+- **觀眾手機端 (`/m`) / 筆電工作區 (`/pc`)**：`http://<區網IP>:3000/m?room=main`
 - **控場與講師提詞端 (`/admin`)**：`http://localhost:3000/admin?room=main`（預設密碼 `2026`）
-- **講者手機遙控器 (`/remote`)**：於 `/admin` 掃描專屬 QR Code 免密碼登入
+- **講者手機遙控器 (`/remote`)**：於 `/admin` 點擊「📲 遙控 QR」掃碼免密碼登入
 
 ### 執行自動化測試與千人壓力測試
 ```bash
@@ -51,12 +78,14 @@ npm run load-test
 
 ---
 
-## 三、 大螢幕端快捷鍵 (`/`)
+## 四、 大螢幕端快捷鍵 (`/`)
 
 | 快捷鍵 | 功能 |
 | :--- | :--- |
-| `→` / `PageDown` / `Space` | 統一狀態機前進（漸進條列展開、`MYTH` 階段流轉或切下一頁） |
+| `→` / `PageDown` / `Space` | 統一狀態機前進（漸進條列展開、`MYTH` 階段流轉、`HANDOFF` 頁直接跳轉外部簡報，或切下一頁） |
 | `←` / `PageUp` | 返回上一頁 |
+| `Enter` | 於 `HANDOFF` 頁面直接開啟／切回外部簡報分頁 |
+| `P` | **一鍵預載**本場所有 `EMBED` 內嵌網頁與 `HANDOFF` 外部簡報分頁（會前按一次即可零重載秒切） |
 | `Q` | 顯示 / 隱藏右上角浮動 QR Code |
 | `O` | 開啟 / 關閉全場投影片總覽（Overview Grid） |
 | `R` | 熱重載（Hot Reload）重新抓取 Google Sheets CSV |
@@ -66,44 +95,30 @@ npm run load-test
 
 ---
 
-## 四、 未來如何打造與匯入新的講題（視覺化編排 × PDF × AI 產圖）
+## 五、 製作與匯入講題的方式
 
-### 方式 1：直接匯入 NotebookLM / Canva / PPT 簡報 PDF（最直覺！）
-1. 在 NotebookLM（或 Canva / PowerPoint）做好視覺投影片並匯出為 **`.pdf`**（或多張圖片）。
-2. 進入 `/admin` 後台，將 PDF 直接拖曳進「**📄 匯入 NotebookLM / Canva PDF 簡報或圖片**」區塊，系統會自動切頁上傳至 **Vercel Blob 雲端圖床**並建立投影片。
-3. 在「**📑 視覺化講題編排器**」中點擊任一頁旁的 **「➕題」**，即可直接插入 `BUBBLE`、`MYTH`、`QUADRANT`、`SPECTRUM`、`TREE`、`DANMAKU` 互動題，還能上下調整順序或匯出 `.csv` 備份。
-
-### 方式 2：批量匯出 AI 生圖提示詞 ＋ 外部生圖後智慧對齊上傳（左文右圖混排）
-1. 在 `/admin` 的編輯視窗內填寫 `COVER`、`BULLETS` 或 `QUOTE` 頁面（也可在任一投影片列直接點 **「🖼」** 單張快速上傳圖片）。
-2. 點擊 **「📋 1. 生成批量生圖提示詞」**（或選配 **「✨ AI 構思生動畫面」**），一鍵匯出所有缺圖頁面的結構化提示詞與建議檔名（例如 `01.png`、`03.png`），貼到 Gemini / ChatGPT / Midjourney / Whisk 等視窗批量產圖並挑選喜歡的圖片。
-3. 回到後台點擊或拖曳圖片至 **「📤 2. 批量拖曳或選取生好的圖片」**，系統會依檔名頁碼或順序自動對齊缺圖投影片並預覽配對結果，確認後一次上傳至雲端並完成 **左文右圖** 混排。
-
-### 方式 3：Google Sheets 雲端試算表熱重載
-1. 下載專案內的 `data/sample-config.csv` 與 `data/sample-deck.csv`（或於 `/admin` 點「💾 匯出目前講題」）匯入 Google 試算表。
-2. 於 Google 試算表點選 **「檔案 → 共享 → 發布到網路 → 逗號分隔值 (.csv)」**，將連結貼入 `/admin` 按 **「🔄 熱重載」**，或直接開啟 `https://stagedeckinterac.vercel.app/?room=場次名稱&sheet=編碼後的CSV網址`。
-
-### 方式 4：講座後段實作課 — 筆電專用入口 (`/pc`) ＋ 大螢幕自動產生網址 QR Code
-1. **筆電專用入口**：讓參加實作的老師用筆電開啟 **`/pc`**（寬螢幕工作區版面，完全即時同步講師簡報進度，也能與手機 `/m` 共用互動投票與筆記）。
-2. **加入 `LINKS` 實作網址頁**：在 `/admin` 點擊 **「🔗 插入實作網址頁」**，逐張貼入超長的 GAS / Google Sheet 範本網址（內建 **「✨ /edit ➔ /copy」** 一鍵轉換為建立副本網址）。
-3. **大螢幕 QR Code ＋ 筆電一鍵開啟 ＋ 防落隊工具箱**：大螢幕會自動為每張卡片產生該網址的專屬 **QR Code** 供觀眾手機掃描；筆電端 `/pc` 則直接點擊 **「🚀 開啟網頁」**，即使講師切到下一頁，右上角 **「🧰 實作網址」** 工具箱仍隨時保留整場所有實作連結與個人進度勾選。
+1. **直接匯入 NotebookLM / Canva / PPT 簡報 PDF 或圖片**：於 `/admin` →「⚙️ 匯入與設定」將 `.pdf` 或圖片拖曳上傳，自動切頁存入 Vercel Blob 雲端圖床，再點「➕題」穿插互動題或 `VIDEO` / `EMBED` / `GALLERY` / `HANDOFF` 頁面。
+2. **批量匯出 AI 生圖提示詞 ＋ 智慧配對上傳**：生成缺圖頁面的生圖提示詞，於外部 AI 生圖後批量拖曳回後台自動依頁碼配對。
+3. **Google Sheets 熱重載 / 本機 CSV・JSON 匯入**：支援標準 RFC 4180 CSV（含 `opt_1`～`opt_5`）與 JSON 匯入／匯出備份。
 
 ---
 
-## 五、 系統擴充架構指南
+## 六、 部署與環境變數設定指南（Vercel + Upstash Redis）
 
-若未來要擴充新的簡報版型或互動視覺模組，僅需依循三層模組化介面修改：
-1. **資料解析層（`src/sheets.mjs`）**：在 `VALID_MODES` 或 `VALID_LAYOUTS` 註冊新代碼並解析對應欄位。
-2. **狀態與計數層（`src/store.mjs`）**：在 `MemoryRoomStore` 與 `UpstashRedisRoomStore` 的 `submitVote` / `_readStats` 加入對應統計邏輯。
-3. **雙端渲染層（`public/index.html` & `public/mobile.html`）**：於大螢幕 Canvas / DOM 渲染器與手機端作答卡片補上對應 `mode` / `layout` 渲染分支。
+### 在哪裡設定環境變數（例如修改超級管理員密碼 `ADMIN_PASSWORD`）？
+- **線上 Vercel 正式環境**：
+  1. 登入 [Vercel Dashboard](https://vercel.com/) → 進入您的專案（例如 `stagedeckinterac`）。
+  2. 點選上方分頁 **`Settings`** → 左側選單 **`Environment Variables`**。
+  3. 新增或修改變數名稱 **`ADMIN_PASSWORD`**，填入您要的新超級管理員密碼（勾選 `Production` / `Preview`）並按 **`Save`**。
+  4. **重要**：修改環境變數後，請到 **`Deployments`** 分頁，點最新一筆部署右側的 **`⋯` → `Redeploy`**，新密碼才會正式生效！
+- **本機開發環境**：
+  - 在專案根目錄建立或編輯 `.env` 檔（參考 `.env.example`），寫入 `ADMIN_PASSWORD=您的新密碼` 後重啟 `npm start`。
 
----
-
-## 六、 部署指南（Vercel + Upstash Redis）
-
-1. **建立 Vercel 專案**：登入 [Vercel](https://vercel.com/) → **Add New Project** → 匯入本 GitHub 專案（Framework Preset 選 `Other`）。
-2. **綁定 Upstash Redis（千人併發必備）**：在 Vercel 專案頁籤 **Storage → Connect Database → Upstash Redis**，一鍵建立並綁定環境變數（`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` 或 `KV_REST_API_*`）。
-3. **設定環境變數（Environment Variables）**：
-   - `ADMIN_PASSWORD`：自訂你的控場後台密碼（建議修改預設 `2026`）。
-   - `DEFAULT_DECK_CSV_URL`（選填）：預設讀取的公開 Google Sheets Deck CSV 網址。
-   - `DEFAULT_CONFIG_CSV_URL`（選填）：預設讀取的公開 Google Sheets Config CSV 網址。
-4. **重新部署（Redeploy）**：完成後即可取得公開 HTTPS 網址用於正式演講或研習！
+### 常用環境變數一覽
+| 變數名稱 | 必填 | 說明 |
+| :--- | :---: | :--- |
+| `ADMIN_PASSWORD` | 建議設定 | **超級管理員密碼**（未設定時程式預設為 `2026`，建議於 Vercel 改為您專屬的強密碼） |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | 建議綁定 | Upstash Redis 連線資訊（於 Vercel `Storage` 綁定後自動注入，支援千人高併發與講題權限持久化） |
+| `BLOB_READ_WRITE_TOKEN` | 選填 | Vercel Blob 雲端圖床權杖（綁定 Blob Store 後自動注入，供 PDF 切圖、照片輪播與 AI 產圖使用） |
+| `GEMINI_API_KEY` | 選填 | Google Gemini API Key（供後台 AI 一鍵生圖與視覺提示詞發想使用） |
+| `DEFAULT_DECK_CSV_URL` / `DEFAULT_CONFIG_CSV_URL` | 選填 | 預設載入的公開 Google Sheets CSV 網址 |
