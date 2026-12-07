@@ -469,8 +469,9 @@
         <input id="pwdInput" type="password" placeholder="輸入密碼">
         <button id="loginBtn" class="primary">登入</button>
       </div>
-      <div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border)">
-        <button type="button" id="demoEnterBtn" class="sky" style="width:100%">🧪 免密碼進入「demo」公開試用展示房</button>
+      <div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border);display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button type="button" id="demoParentBtn" class="sky">🏫 試用 1：親師懇談會（免密碼）</button>
+        <button type="button" id="demoAiBtn" class="sky">🤖 試用 2：推廣 AI Agent（免密碼）</button>
       </div>
       <p id="loginErr" style="color:var(--bad);font-size:13px;margin-top:10px"></p>
     </div>
@@ -1253,7 +1254,8 @@
       $('loginView').style.display = 'block';
     };
 
-    $('demoEnterBtn').onclick = () => tryLogin('', 'demo');
+    $('demoParentBtn').onclick = () => tryLogin('', 'demo-parent');
+    $('demoAiBtn').onclick = () => tryLogin('', 'demo-ai');
 
     function renderRoomSwitcher() {
       const list = roomsList.slice();
@@ -1493,7 +1495,7 @@
     $('loginBtn').onclick = () => tryLogin($('pwdInput').value);
     $('pwdInput').onkeydown = e => { if (e.key === 'Enter') $('loginBtn').click(); };
     if (pwd) tryLogin(pwd);
-    else if (roomId === 'demo') tryLogin('', 'demo');
+    else if (['demo', 'demo-parent', 'demo-ai'].includes(roomId)) tryLogin('', roomId);
 
     $('geminiKeyInput').oninput = () => {
       geminiKey = $('geminiKeyInput').value.trim();

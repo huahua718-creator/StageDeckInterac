@@ -1099,6 +1099,8 @@ export function loadDeckFromCsvTexts({ deckCsv, configCsv = '', sourceLabel = '�
 
 const PRESET_LABELS = {
   default: '中學招生說明會 — 全功能展示範本（6大互動 × 9種簡報版型，共15頁）',
+  'demo-parent': '【公開試用 1】班級親師懇談會（暖黃手帳風・11頁：含輪播與6大互動）',
+  'demo-ai': '【公開試用 2】認識 AI Agent 推廣講座（科技網格風・12頁：含流程圖、數據圖與6大互動）',
   lecture: '用 AI 改善工作流 — 教師研習完整講座版（28頁：自介＋架構＋成績系統＋四大類工具）',
   'parent-orientation': '115 學年度新生入學說明會（淺色主題範例）',
   sea: '116 竹林中學國一卓越探索營（PDF 暖黃手帳風格＋10 項親子互動，共 12 頁）',

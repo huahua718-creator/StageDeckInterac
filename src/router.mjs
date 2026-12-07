@@ -166,6 +166,18 @@ export async function createAppContext() {
     store.subscribe(roomId, (ev) => scheduleRoomBroadcast(roomId, ev));
   }
 
+  const DEMO_ROOMS = new Set(['demo', 'demo-parent', 'demo-ai']);
+
+  async function listPublicDemoRooms() {
+    const ids = ['demo-parent', 'demo-ai'];
+    const out = [];
+    for (const id of ids) {
+      const st = await store.getAdminState(id);
+      out.push({ roomId: id, title: st.config?.event_title || id, total: st.total || 0 });
+    }
+    return out;
+  }
+
   function getRoomRemoteToken(targetRoom, roomPwd) {
     return crypto
       .createHash('sha256')
@@ -182,7 +194,7 @@ export async function createAppContext() {
     if (pass && (pass === adminPassword || pass === remoteToken)) {
       return { ok: true, role: 'master', roomToken: remoteToken };
     }
-    if (cleanRoom === 'demo') {
+    if (DEMO_ROOMS.has(cleanRoom)) {
       return { ok: true, role: 'demo', roomToken: '' };
     }
     if (pass) {
@@ -464,7 +476,9 @@ export async function createAppContext() {
         const visibleRooms =
           auth.role === 'master'
             ? await store.listRooms()
-            : [{ roomId: targetRoom, title: adminState.config?.event_title || targetRoom, total: adminState.total || 0 }];
+            : auth.role === 'demo'
+              ? await listPublicDemoRooms()
+              : [{ roomId: targetRoom, title: adminState.config?.event_title || targetRoom, total: adminState.total || 0 }];
         return sendJson(res, 200, {
           ok: true,
           role: auth.role,
@@ -484,6 +498,9 @@ export async function createAppContext() {
           return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
         if (auth.role !== 'master') {
+          if (auth.role === 'demo') {
+            return sendJson(res, 200, { ok: true, role: 'demo', rooms: await listPublicDemoRooms() });
+          }
           const st = await store.getAdminState(roomId);
           return sendJson(res, 200, {
             ok: true,
@@ -510,8 +527,8 @@ export async function createAppContext() {
           return sendJson(res, 403, { ok: false, message: '僅超級管理員可管理講題權限' });
         }
         const targetRoomId = sanitizeRoomId(body.targetRoomId || '');
-        if (!targetRoomId || targetRoomId === 'demo') {
-          return sendJson(res, 400, { ok: false, message: '請輸入有效的講題房間代碼（demo 為公開試用房不可設密碼）' });
+        if (!targetRoomId || DEMO_ROOMS.has(targetRoomId)) {
+          return sendJson(res, 400, { ok: false, message: '請輸入有效的講題房間代碼（demo / demo-parent / demo-ai 為公開試用房不可設密碼）' });
         }
         if (body.op === 'delete') {
           await store.deleteRoomAccess(targetRoomId);

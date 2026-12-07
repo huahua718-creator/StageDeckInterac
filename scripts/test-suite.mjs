@@ -438,7 +438,26 @@ async function runTests() {
     assert.equal(demoLoginRes.status, 200, 'demo room should allow passwordless admin login');
     const demoLoginJson = await demoLoginRes.json();
     assert.equal(demoLoginJson.role, 'demo');
-    assert.deepEqual(demoLoginJson.rooms.map((r) => r.roomId), ['demo'], 'demo role must not see other rooms');
+    assert.deepEqual(demoLoginJson.rooms.map((r) => r.roomId), ['demo-parent', 'demo-ai'], 'demo role must only see public demo rooms');
+
+    // Verify both dedicated demos (demo-parent & demo-ai) load passwordlessly with full slides
+    const dpLogin = await (await fetch(`${base}/api/admin/login?room=demo-parent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: 'demo-parent', password: '' }),
+    })).json();
+    assert.equal(dpLogin.ok, true);
+    assert.equal(dpLogin.role, 'demo');
+    assert.equal(dpLogin.state.total, 11);
+    assert.equal(dpLogin.state.config.bg_theme, 'WARM_PAPER');
+
+    const daLogin = await (await fetch(`${base}/api/admin/login?room=demo-ai`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: 'demo-ai', password: '' }),
+    })).json();
+    assert.equal(daLogin.ok, true);
+    assert.equal(daLogin.role, 'demo');
+    assert.equal(daLogin.state.total, 12);
+    assert.equal(daLogin.state.config.bg_theme, 'TECH_GRID');
 
     // Upsert VIDEO, EMBED, GALLERY into demo room without password
     const demoUpserts = [
