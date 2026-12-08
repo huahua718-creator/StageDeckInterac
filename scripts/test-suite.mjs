@@ -543,6 +543,23 @@ async function runTests() {
     });
     assert.equal(expDenied.status, 403, 'expired room password must return 403');
 
+    // Batch room creation should create distinct rooms and skip existing ones
+    const batch1 = await (await fetch(`${base}/api/admin/access?room=main`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'batchCreate', prefix: 'share', count: 3, expiresAt: '2099-12-31', notePrefix: '備用' }),
+    })).json();
+    assert.equal(batch1.ok, true);
+    assert.deepEqual(batch1.created.map((c) => c.roomId), ['share-01', 'share-02', 'share-03']);
+    assert.equal(new Set(batch1.created.map((c) => c.password)).size, 3);
+
+    const batch2 = await (await fetch(`${base}/api/admin/access?room=main`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'batchCreate', prefix: 'share', count: 2, expiresAt: '2099-12-31' }),
+    })).json();
+    assert.deepEqual(batch2.created.map((c) => c.roomId), ['share-04', 'share-05']);
+
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
       const aRes = await fetch(`${base}${asset}`);

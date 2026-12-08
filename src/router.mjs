@@ -526,6 +526,41 @@ export async function createAppContext() {
         if (!auth.ok || auth.role !== 'master') {
           return sendJson(res, 403, { ok: false, message: '僅超級管理員可管理講題權限' });
         }
+        if (body.op === 'batchCreate') {
+          const rawPrefix = sanitizeRoomId(body.prefix || 'share').replace(/-+$/, '') || 'share';
+          const count = Math.max(1, Math.min(30, Number.parseInt(body.count, 10) || 10));
+          const expiresAt = String(body.expiresAt || '').trim().slice(0, 32);
+          const notePrefix = String(body.notePrefix || '借用備用房').trim().slice(0, 60);
+          const existing = new Set((await store.listRoomAccess()).map((a) => a.roomId));
+          const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+          const genPwd = () => {
+            const bytes = crypto.randomBytes(8);
+            let s = '';
+            for (let i = 0; i < 8; i++) s += alphabet[bytes[i] % alphabet.length];
+            return s;
+          };
+          const created = [];
+          let seq = Math.max(1, Number.parseInt(body.startNum, 10) || 1);
+          while (created.length < count && seq < 999) {
+            const candidate = sanitizeRoomId(`${rawPrefix}-${String(seq).padStart(2, '0')}`);
+            seq++;
+            if (!candidate || DEMO_ROOMS.has(candidate) || existing.has(candidate)) continue;
+            existing.add(candidate);
+            const entry = await store.setRoomAccess(candidate, {
+              password: genPwd(),
+              note: notePrefix ? `${notePrefix} #${String(seq - 1).padStart(2, '0')}` : '',
+              expiresAt,
+              disabled: false,
+            });
+            created.push(entry);
+          }
+          return sendJson(res, 200, {
+            ok: true,
+            created,
+            list: await store.listRoomAccess(),
+            rooms: await store.listRooms(),
+          });
+        }
         const targetRoomId = sanitizeRoomId(body.targetRoomId || '');
         if (!targetRoomId || DEMO_ROOMS.has(targetRoomId)) {
           return sendJson(res, 400, { ok: false, message: '請輸入有效的講題房間代碼（demo / demo-parent / demo-ai 為公開試用房不可設密碼）' });

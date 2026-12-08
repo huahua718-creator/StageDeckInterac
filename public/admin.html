@@ -1019,7 +1019,39 @@
           </div>
         </div>
       </div>
-      <div id="accList" style="display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow-y:auto"></div>
+      <div class="card" style="background:#0c1426;margin-bottom:12px;border-color:rgba(56,189,248,.35)">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <strong style="font-size:13px">⚡ 一鍵批量建房 ＋ 匯出備用清單（自動跳過已存在房號、絕不覆蓋）</strong>
+          <div class="row" style="gap:6px">
+            <button type="button" id="accCopyAllBtn" class="ghost xs">📋 複製清單</button>
+            <button type="button" id="accExportCsvBtn" class="sky xs">📥 匯出清單 (.csv)</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 90px 1fr 1fr;gap:8px">
+          <div class="field" style="margin:0">
+            <label>房號前綴</label>
+            <input id="batchPrefix" type="text" value="share" placeholder="share">
+          </div>
+          <div class="field" style="margin:0">
+            <label>數量</label>
+            <input id="batchCount" type="number" min="1" max="30" value="10">
+          </div>
+          <div class="field" style="margin:0">
+            <label>統一到期日（選填）</label>
+            <input id="batchExpires" type="date">
+          </div>
+          <div class="field" style="margin:0">
+            <label>備註前綴</label>
+            <input id="batchNote" type="text" value="借用備用房">
+          </div>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:8px">
+          <span id="batchAccMsg" class="muted" style="font-size:12px">建好後可匯出 CSV 到 Excel / Google Sheets，發一組劃掉一組！</span>
+          <button type="button" id="accBatchCreateBtn" class="primary xs">⚡ 一鍵批量產生</button>
+        </div>
+      </div>
+
+      <div id="accList" style="display:flex;flex-direction:column;gap:8px;max-height:34vh;overflow-y:auto"></div>
     </div>
   </div>
 
@@ -1205,12 +1237,100 @@
 
     $('openAccessBtn').onclick = async () => {
       $('accMsg').textContent = '';
+      $('batchAccMsg').textContent = '建好後可匯出 CSV 到 Excel / Google Sheets，發一組劃掉一組！';
+      if (!$('batchExpires').value) {
+        const d = new Date(Date.now() + 14 * 86400000);
+        $('batchExpires').value = d.toISOString().slice(0, 10);
+      }
       try {
         const res = await api('/api/admin/access');
         roomAccessList = res.list || [];
       } catch { }
       renderAccessList();
       $('accessModal').classList.add('show');
+    };
+
+    function formatAccessListText(items) {
+      const origin = location.origin;
+      return items.map((a, i) => {
+        const r = encodeURIComponent(a.roomId);
+        return [
+          `#${i + 1} 【${a.roomId}】${a.note ? `（${a.note}）` : ''}`,
+          `後台：${origin}/admin?room=${r} ｜ 密碼：${a.password}`,
+          `大螢幕：${origin}/?room=${r} ｜ 手機：${origin}/m?room=${r}`,
+          `到期日：${a.expiresAt || '不限期'}${a.disabled ? '（已停用）' : ''}`,
+        ].join('\n');
+      }).join('\n\n');
+    }
+
+    $('accBatchCreateBtn').onclick = async () => {
+      const prefix = $('batchPrefix').value.trim() || 'share';
+      const count = Math.max(1, Math.min(30, Number($('batchCount').value) || 10));
+      const expiresAt = $('batchExpires').value;
+      const notePrefix = $('batchNote').value.trim();
+      $('accBatchCreateBtn').disabled = true;
+      $('batchAccMsg').textContent = `正在批量建立 ${count} 間專屬房間...`;
+      try {
+        const res = await api('/api/admin/access', 'POST', {
+          op: 'batchCreate',
+          prefix,
+          count,
+          expiresAt,
+          notePrefix,
+        });
+        roomAccessList = res.list || [];
+        if (res.rooms) { roomsList = res.rooms; renderRoomSwitcher(); }
+        renderAccessList();
+        const created = res.created || [];
+        if (created.length) {
+          await navigator.clipboard?.writeText(formatAccessListText(created)).catch(() => {});
+          $('batchAccMsg').textContent = `✓ 已批量建立 ${created.length} 間（${created[0].roomId} ~ ${created[created.length - 1].roomId}），已自動複製到剪貼簿！`;
+        } else {
+          $('batchAccMsg').textContent = '⚠ 沒有建立新房間';
+        }
+      } catch (e) {
+        $('batchAccMsg').textContent = `✕ ${e.message}`;
+      } finally {
+        $('accBatchCreateBtn').disabled = false;
+      }
+    };
+
+    $('accCopyAllBtn').onclick = async () => {
+      if (!roomAccessList.length) {
+        $('batchAccMsg').textContent = '目前清單是空的，請先新增或批量建立房間';
+        return;
+      }
+      await navigator.clipboard?.writeText(formatAccessListText(roomAccessList));
+      $('batchAccMsg').textContent = `✓ 已複製全部 ${roomAccessList.length} 間講題交付清單！`;
+    };
+
+    $('accExportCsvBtn').onclick = () => {
+      if (!roomAccessList.length) {
+        $('batchAccMsg').textContent = '目前清單是空的，請先新增或批量建立房間';
+        return;
+      }
+      const origin = location.origin;
+      const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['房間代碼', '專屬密碼', '狀態', '到期日', '備註', '後台網址', '大螢幕網址', '觀眾手機網址'];
+      const rows = [header.join(',')];
+      const now = Date.now();
+      for (const a of roomAccessList) {
+        const expMs = a.expiresAt ? Date.parse(a.expiresAt.length <= 10 ? `${a.expiresAt}T23:59:59+08:00` : a.expiresAt) : 0;
+        const status = a.disabled ? '已停用' : (expMs && now > expMs ? '已到期' : '有效');
+        const r = encodeURIComponent(a.roomId);
+        rows.push([
+          a.roomId, a.password, status, a.expiresAt || '不限期', a.note || '',
+          `${origin}/admin?room=${r}`, `${origin}/?room=${r}`, `${origin}/m?room=${r}`,
+        ].map(escCsv).join(','));
+      }
+      const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stagedeck-rooms-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      $('batchAccMsg').textContent = `✓ 已下載 ${roomAccessList.length} 筆講題清單 CSV！`;
     };
 
     $('accGenPwdBtn').onclick = () => {
