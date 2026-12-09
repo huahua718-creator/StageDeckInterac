@@ -101,6 +101,7 @@ function formatMobilePayload(session, slide, config, deckLen, allLinks = []) {
     videoSpec: slide.videoSpec || null,
     embedSpec: slide.embedSpec || null,
     gallerySpec: slide.gallerySpec || null,
+    branches: slide.branches || [],
     allLinks,
     mediaUrl: slide.mediaUrl,
     options: slide.options,
@@ -136,6 +137,7 @@ function toBuildArgs(item, order, rIdx) {
     timerSec: Math.max(0, Number.parseInt(item.timerSec ?? item.timer_sec, 10) || 0),
     speakerNote: item.speakerNote || item.speaker_note || '',
     diagramCode: item.diagramCode || '',
+    branches: item.branches || [],
     rIdx,
   });
 }
@@ -235,6 +237,7 @@ function mapAdminDeckList(deck) {
     videoSpec: s.videoSpec || null,
     embedSpec: s.embedSpec || null,
     gallerySpec: s.gallerySpec || null,
+    branches: s.branches || [],
     options: s.options || [],
     correctOpt: s.correctOpt || '',
     explanation: s.explanation || '',

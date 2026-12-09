@@ -521,6 +521,47 @@ export function parseGallerySpec(body, mediaUrl = '') {
   };
 }
 
+/**
+ * Parse branching jump targets from array or string:
+ * e.g. "opt_1:先看自律對策 -> 8 | opt_2:先看讀書方法 -> 11" or "跳到第8頁 -> 8".
+ */
+export function parseBranches(raw) {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((b) => ({
+        optKey: String(b?.optKey || '').trim(),
+        label: String(b?.label || '').trim(),
+        targetOrder: Number.parseInt(b?.targetOrder, 10) || 0,
+      }))
+      .filter((b) => b.targetOrder > 0);
+  }
+  const str = String(raw || '').trim();
+  if (!str) return [];
+  if (str.startsWith('[')) {
+    try {
+      return parseBranches(JSON.parse(str));
+    } catch { }
+  }
+  const out = [];
+  for (const seg of str.split(/\||\n/).map((s) => s.trim()).filter(Boolean)) {
+    const m = seg.match(/^(?:(opt_[1-5]|left|right|q[1-4])\s*[:：]\s*)?(.*?)\s*(?:->|➔|=>|→)\s*#?(\d+)$/i);
+    if (!m) continue;
+    const optKey = (m[1] || '').trim().toLowerCase();
+    const label = (m[2] || '').trim();
+    const targetOrder = Number.parseInt(m[3], 10) || 0;
+    if (targetOrder > 0) {
+      out.push({ optKey, label: label || `跳至 #${targetOrder}`, targetOrder });
+    }
+  }
+  return out;
+}
+
+export function serializeBranches(branches = []) {
+  return parseBranches(branches)
+    .map((b) => `${b.optKey ? `${b.optKey}:` : ''}${b.label} -> ${b.targetOrder}`)
+    .join(' | ');
+}
+
 export function extractDeckLinks(deck = []) {
   const out = [];
   const seenSlugs = new Set();
@@ -570,6 +611,7 @@ function buildSlideObject({
   videoSpec = null,
   embedSpec = null,
   gallerySpec = null,
+  branches = [],
   rIdx = 1,
 }) {
   const cleanBody = String(body || '').replace(/\\n/g, '\n');
@@ -648,6 +690,7 @@ function buildSlideObject({
     videoSpec: resolvedVideo,
     embedSpec: resolvedEmbed,
     gallerySpec: resolvedGallery,
+    branches: parseBranches(branches),
     mediaUrl: normalizeMediaUrl(mediaUrl),
     imagePrompt: String(imagePrompt || '').trim(),
     options,
@@ -725,6 +768,7 @@ export function rowsToDeck(rows) {
         explanation: get(r, 'explanation'),
         timerSec,
         speakerNote: get(r, 'speaker_note'),
+        branches: get(r, 'branches') || get(r, 'next_rules'),
         rIdx,
       })
     );
@@ -1115,7 +1159,7 @@ function csvEscape(val) {
 export function deckToCsvText(deck = []) {
   const cols = [
     'order', 'mode', 'layout', 'title', 'subtitle', 'body', 'media_url', 'image_prompt',
-    'opt_1', 'opt_2', 'opt_3', 'opt_4', 'opt_5', 'correct_opt', 'explanation', 'timer_sec', 'speaker_note',
+    'opt_1', 'opt_2', 'opt_3', 'opt_4', 'opt_5', 'correct_opt', 'explanation', 'timer_sec', 'speaker_note', 'branches',
   ];
   const lines = [cols.join(',')];
   for (const s of deck) {
@@ -1125,7 +1169,7 @@ export function deckToCsvText(deck = []) {
       s.order, s.mode, s.layout || '', s.title, s.subtitle || '', s.body || '',
       s.mediaUrl || '', s.imagePrompt || '',
       opts.opt_1 || '', opts.opt_2 || '', opts.opt_3 || '', opts.opt_4 || '', opts.opt_5 || '',
-      s.correctOpt || '', s.explanation || '', s.timerSec || 0, s.speakerNote || '',
+      s.correctOpt || '', s.explanation || '', s.timerSec || 0, s.speakerNote || '', serializeBranches(s.branches || []),
     ].map(csvEscape).join(','));
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n';

@@ -1380,10 +1380,60 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0)
     }
+
+    /* PPT-style Preview Inline Editing */
+    body.inline-edit-on [data-inline-field] {
+      cursor: text;
+      border-radius: 10px;
+      transition: outline-color .15s, background-color .15s, box-shadow .15s;
+      pointer-events: auto !important;
+    }
+
+    body.inline-edit-on [data-inline-field]:hover {
+      outline: 2px dashed rgba(56, 189, 248, 0.72);
+      outline-offset: 4px;
+      background-color: rgba(56, 189, 248, 0.08);
+    }
+
+    body.inline-edit-on [data-inline-field]:focus {
+      outline: 2.5px solid #38bdf8;
+      outline-offset: 4px;
+      background-color: rgba(56, 189, 248, 0.14);
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.18);
+    }
+
+    body.inline-edit-on .bullet-item.hidden-step {
+      opacity: 0.58 !important;
+      transform: none !important;
+      pointer-events: auto !important;
+    }
+
+    .inline-edit-badge {
+      position: fixed;
+      top: 14px;
+      right: 18px;
+      z-index: 45;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(14, 165, 233, 0.92);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
+      pointer-events: none;
+    }
+
+    body.inline-edit-on .inline-edit-badge {
+      display: inline-flex;
+    }
   </style>
 </head>
 
 <body>
+  <div id="inlineEditBadge" class="inline-edit-badge">✏️ 預覽直接編輯中：點擊文字修改，點空白處自動儲存</div>
   <canvas id="cv"></canvas>
 
   <div class="hud-top">
@@ -1941,7 +1991,8 @@
       const interHeader = document.getElementById('interactiveHeader');
 
       if (!s) return;
-      const key = `${s.slideId}|${s.mode}|${s.layout}|${s.subStep}|${s.title}|${s.body}|${s.mediaUrl}|${s.diagramCode || ''}|${JSON.stringify(s.linksSpec || '')}`;
+      if (document.activeElement && document.activeElement.isContentEditable) return;
+      const key = `${s.slideId}|${s.mode}|${s.layout}|${s.subStep}|${s.title}|${s.subtitle || ''}|${s.body}|${s.mediaUrl}|${s.diagramCode || ''}|${JSON.stringify(s.linksSpec || '')}|${inlineEditEnabled ? '1' : '0'}`;
       const isSlide = s.mode === 'SLIDE';
 
       // Floating QR visibility: hide automatically on COVER or MEDIA+JOIN_QR (which render large QR card)
@@ -1968,11 +2019,15 @@
         countPill.style.display = 'inline-block';
         countPill.textContent = `已參與 ${s.stats?.totalVotes || 0} 人`;
         interHeader.style.display = 'block';
-        document.getElementById('mainTitle').textContent = s.title || '';
+        const mtEl = document.getElementById('mainTitle');
+        if (document.activeElement !== mtEl) mtEl.textContent = s.title || '';
         const subEl = document.getElementById('subTitle');
         subEl.textContent = '';
         subEl.style.display = 'none';
         stageEl.classList.add('hidden');
+        if (isPreview && inlineEditEnabled && mtEl.dataset.inlineBound !== s.slideId) {
+          applyInlineEditable(s);
+        }
 
         if (s.mode === 'MYTH' && s.phase === 'READY') {
           timerPill.style.display = 'inline-block';
@@ -2284,6 +2339,148 @@
             }
           };
         }
+      }
+      if (isPreview && inlineEditEnabled) applyInlineEditable(s);
+    }
+
+    let inlineEditEnabled = false;
+
+    function emitInlinePatch(patch) {
+      if (!isPreview || !inlineEditEnabled || !state) return;
+      window.parent?.postMessage({
+        type: 'sdi_inline_edit',
+        slideId: state.slideId,
+        idx: state.idx,
+        patch,
+      }, location.origin);
+      showToast('💾 已儲存修改');
+    }
+
+    function bindEditableEl(el, field, onCommit, multiline = false) {
+      if (!el) return;
+      el.setAttribute('contenteditable', 'true');
+      el.setAttribute('spellcheck', 'false');
+      el.dataset.inlineField = field;
+      let orig = el.innerText.trim();
+      el.addEventListener('focus', () => { orig = el.innerText.trim(); });
+      el.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          el.innerText = orig;
+          el.blur();
+          return;
+        }
+        if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          el.blur();
+        }
+      });
+      el.addEventListener('blur', () => {
+        const nextVal = el.innerText.trim();
+        if (nextVal !== orig) {
+          orig = nextVal;
+          onCommit(nextVal);
+        }
+      });
+    }
+
+    function applyInlineEditable(s) {
+      if (!isPreview || !inlineEditEnabled || !s) return;
+      const isSlide = s.mode === 'SLIDE';
+      if (!isSlide) {
+        const mt = document.getElementById('mainTitle');
+        if (mt) {
+          mt.dataset.inlineBound = s.slideId || '';
+          bindEditableEl(mt, 'title', val => emitInlinePatch({ title: val }));
+        }
+        return;
+      }
+      const inner = document.getElementById('slideInner');
+      if (!inner) return;
+      const layout = s.layout || 'BULLETS';
+
+      // Title & subtitle across most slide layouts
+      const titleEl = inner.querySelector('.cover-title, .slide-h');
+      if (titleEl) bindEditableEl(titleEl, 'title', val => emitInlinePatch({ title: val }));
+      const subEl = inner.querySelector('.cover-sub, .slide-sub');
+      if (subEl) bindEditableEl(subEl, 'subtitle', val => emitInlinePatch({ subtitle: val }));
+
+      if (layout === 'COVER') {
+        const bodyEl = inner.querySelector('.cover-body');
+        if (bodyEl) bindEditableEl(bodyEl, 'body', val => emitInlinePatch({ body: val }), true);
+      } else if (layout === 'BULLETS') {
+        const items = [...inner.querySelectorAll('.bullet-item > span:last-child')];
+        items.forEach((span, idx) => {
+          bindEditableEl(span, `bullet_${idx}`, () => {
+            const allLines = items.map(el => el.innerText.trim()).filter(Boolean);
+            emitInlinePatch({ body: allLines.join(' | ') });
+          });
+        });
+      } else if (layout === 'SPLIT') {
+        const cards = [...inner.querySelectorAll('.split-card')];
+        const commitSplit = () => {
+          const cols = cards.map(card => {
+            const head = card.querySelector('.split-head')?.innerText.trim() || '';
+            const lis = [...card.querySelectorAll('.split-ul li')].map(li => li.innerText.trim()).filter(Boolean);
+            return [head ? (head.endsWith('：') || head.endsWith(':') ? head : head + '：') : '', ...lis].filter(Boolean).join('\n');
+          });
+          emitInlinePatch({ body: cols.join('\n---\n') });
+        };
+        cards.forEach((card, ci) => {
+          const head = card.querySelector('.split-head');
+          if (head) bindEditableEl(head, `split_head_${ci}`, commitSplit);
+          card.querySelectorAll('.split-ul li').forEach((li, liIdx) => {
+            bindEditableEl(li, `split_li_${ci}_${liIdx}`, commitSplit);
+          });
+        });
+      } else if (layout === 'QUOTE') {
+        const qMain = inner.querySelector('.quote-main');
+        const qTrans = inner.querySelector('.quote-trans');
+        const qAttr = inner.querySelector('.quote-attr');
+        const commitQuoteBody = () => {
+          const m = qMain ? qMain.innerText.trim() : '';
+          const t = qTrans ? qTrans.innerText.trim() : '';
+          emitInlinePatch({ body: t ? `${m} | ${t}` : m });
+        };
+        if (qMain) bindEditableEl(qMain, 'quote_main', commitQuoteBody, true);
+        if (qTrans) bindEditableEl(qTrans, 'quote_trans', commitQuoteBody, true);
+        if (qAttr) bindEditableEl(qAttr, 'subtitle', val => emitInlinePatch({ subtitle: val.replace(/^[—\-–\s]+/, '') }));
+      } else if (layout === 'CARDS') {
+        const cards = [...inner.querySelectorAll('.info-card')];
+        const isFlow = Boolean(s.cardsSpec?.flow);
+        const commitCards = () => {
+          const serialized = cards.map(c => {
+            const tag = c.querySelector('.info-tag')?.innerText.trim() || '';
+            const title = c.querySelector('.info-title')?.innerText.trim() || '';
+            const desc = c.querySelector('.info-desc')?.innerText.trim() || '';
+            return [tag, title, desc].join('|');
+          }).join(' || ');
+          emitInlinePatch({ body: (isFlow ? '[FLOW] ' : '') + serialized });
+        };
+        cards.forEach((c, i) => {
+          bindEditableEl(c.querySelector('.info-tag'), `card_tag_${i}`, commitCards);
+          bindEditableEl(c.querySelector('.info-title'), `card_title_${i}`, commitCards);
+          bindEditableEl(c.querySelector('.info-desc'), `card_desc_${i}`, commitCards, true);
+        });
+      } else if (layout === 'MEDIA') {
+        const cap = inner.querySelector('.media-caption');
+        if (cap) {
+          const hasJoinQr = /^JOIN_QR\b/i.test(String(s.body || '').trim());
+          bindEditableEl(cap, 'media_caption', val => {
+            emitInlinePatch({ body: hasJoinQr ? (val ? `JOIN_QR | ${val}` : 'JOIN_QR') : val });
+          }, true);
+        }
+      } else if (layout === 'HANDOFF') {
+        const btn = inner.querySelector('#handoffOpenTabBtn');
+        const descEl = inner.querySelector('.cover-body');
+        const url = s.handoffSpec?.url || '';
+        const commitHandoff = () => {
+          const lbl = btn ? btn.innerText.trim() : (s.handoffSpec?.btnLabel || '前往');
+          const dsc = descEl ? descEl.innerText.trim() : (s.handoffSpec?.desc || '');
+          emitInlinePatch({ body: [lbl, url, dsc].filter(Boolean).join(' | ') });
+        };
+        if (btn) bindEditableEl(btn, 'handoff_btn', commitHandoff);
+        if (descEl) bindEditableEl(descEl, 'handoff_desc', commitHandoff, true);
       }
     }
 
@@ -3435,6 +3632,8 @@
 
     window.addEventListener('message', (e) => {
       if (e.origin === location.origin && e.data?.type === 'sdi_preview_state' && e.data.state) {
+        inlineEditEnabled = Boolean(isPreview && e.data.inlineEdit);
+        document.body.classList.toggle('inline-edit-on', inlineEditEnabled);
         applyState(e.data.state);
       }
     });
@@ -3600,6 +3799,9 @@
 
     // Presenter Remote & Keyboard State Machine
     window.addEventListener('keydown', (e) => {
+      if (document.activeElement && (document.activeElement.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName))) {
+        return;
+      }
       if (document.getElementById('pinModal').classList.contains('show')) {
         if (e.key === 'Escape') closePinModal();
         return;

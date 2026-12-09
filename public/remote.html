@@ -29,6 +29,14 @@ body{margin:0;min-height:100dvh;background:var(--bg);color:var(--text);font-fami
 .q-row.active{border-color:var(--sky);background:rgba(56,189,248,.16)}
 .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:rgba(148,163,184,.18);color:#cbd5e1;font-weight:700;flex-shrink:0}
 input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:#091020;color:var(--text);font-size:16px;margin-bottom:10px}
+.voice-btn{width:100%;padding:14px 16px;border-radius:14px;border:1.5px solid rgba(56,189,248,.45);background:rgba(56,189,248,.12);color:#e0f2fe;font-size:15px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px}
+.voice-btn.on{background:#dc2626;border-color:#f87171;color:#fff;animation:vPulse 1.4s infinite}
+@keyframes vPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}50%{box-shadow:0 0 0 9px rgba(239,68,68,0)}}
+.voice-status{font-size:12px;color:#bae6fd;background:#0c1629;border:1px solid var(--border);border-radius:10px;padding:8px 11px;margin-bottom:12px;line-height:1.45;display:none}
+.branch-card{background:rgba(56,189,248,.08);border:1.5px solid rgba(56,189,248,.35);border-radius:16px;padding:13px;margin-bottom:12px;display:none}
+.branch-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.br-btn{width:100%;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid rgba(148,163,184,.35);background:#0e172a;color:var(--text);font-size:14px;font-weight:800;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.br-btn.top{border-color:#f59e0b;background:rgba(245,158,11,.2);color:#fef3c7}
 </style>
 </head>
 <body>
@@ -57,6 +65,17 @@ input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--bor
     <button id="nextBtn" class="big-btn btn-next">下一步 ➡</button>
   </div>
 
+  <button id="voiceBtn" type="button" class="voice-btn">🎤 開啟語音指令切換（下一頁 / 第N頁 / 跳到…）</button>
+  <div id="voiceStatus" class="voice-status"></div>
+
+  <div id="branchCard" class="branch-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span style="font-size:13px;font-weight:800;color:var(--sky)">🌳 樹枝分支跳頁</span>
+      <span id="branchHint" style="font-size:11px;color:var(--muted)">點擊直接跳轉</span>
+    </div>
+    <div id="branchList" class="branch-list"></div>
+  </div>
+
   <div class="phase-grid">
     <button id="voteBtn" class="ph-btn ok">▶ 開放作答</button>
     <button id="lockBtn" class="ph-btn warn">🔒 截止鎖定</button>
@@ -80,6 +99,7 @@ input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--bor
 const $ = id => document.getElementById(id);
 const urlParams = new URLSearchParams(location.search);
 const roomId = urlParams.get('room') || 'main';
+const isDemoRoom = ['demo', 'demo-parent', 'demo-ai'].includes(roomId);
 let token = urlParams.get('token') || sessionStorage.getItem('sdi_remote_token') || '';
 if (urlParams.get('token')) {
   sessionStorage.setItem('sdi_remote_token', token);
@@ -125,6 +145,7 @@ async function initAuth(t) {
 
 $('loginBtn').onclick = () => initAuth($('pwdIn').value);
 if (token) initAuth(token);
+else if (isDemoRoom) initAuth('');
 else $('loginBox').style.display = 'block';
 
 async function ctrl(action, extra = {}) {
@@ -143,6 +164,20 @@ $('revealBtn').onclick = () => ctrl('phase', { phase: 'REVEALED' });
 $('qrBtn').onclick = () => ctrl('toggleQr');
 $('clearSpot').onclick = () => ctrl('spotlight', { msgId: null });
 
+function jumpToOrder(targetOrder) {
+  const found = (state?.deckList || []).find(s => Number(s.order) === Number(targetOrder));
+  if (found) ctrl('goto', { index: found.index });
+}
+
+function getTopOptKey(s) {
+  const counts = s?.stats?.counts || {};
+  let bestKey = '', bestVal = 0;
+  for (const [k, v] of Object.entries(counts)) {
+    if (Number(v) > bestVal) { bestVal = Number(v); bestKey = k; }
+  }
+  return bestVal > 0 ? bestKey : '';
+}
+
 function render() {
   if (!state) return;
   $('topBadge').textContent = `${state.roomId} · ${state.idx + 1} / ${state.total}`;
@@ -152,9 +187,30 @@ function render() {
   $('qTitle').textContent = state.title || '';
   $('qNote').textContent = state.speakerNote ? `🎙 口白提詞：${state.speakerNote}` : '（本頁無口白提詞）';
 
+  const branches = state.branches || [];
+  const brCard = $('branchCard');
+  if (branches.length) {
+    const list = state.deckList || [];
+    const topOpt = getTopOptKey(state);
+    const counts = state.stats?.counts || {};
+    brCard.style.display = 'block';
+    $('branchHint').textContent = topOpt ? '👑 已標示目前最高票路線' : '點擊直接跳轉';
+    $('branchList').innerHTML = branches.map(b => {
+      const target = list.find(s => Number(s.order) === Number(b.targetOrder));
+      const isTop = Boolean(topOpt && b.optKey && b.optKey === topOpt);
+      const cnt = b.optKey && counts[b.optKey] ? `（${counts[b.optKey]}票）` : '';
+      return `<button type="button" class="br-btn ${isTop ? 'top' : ''}" onclick="jumpToOrder(${Number(b.targetOrder)})">
+        <span>${isTop ? '👑 ' : '↳ '}${esc(b.label || ('#' + b.targetOrder))}${cnt}</span>
+        <span class="tag">#${b.targetOrder}${target ? ' ' + esc(target.title.slice(0, 8)) : ''}</span>
+      </button>`;
+    }).join('');
+  } else {
+    brCard.style.display = 'none';
+  }
+
   $('qList').innerHTML = (state.deckList || []).map(item => `
     <div class="q-row ${item.index === state.idx ? 'active' : ''}" onclick="ctrl('goto',{index:${item.index}})">
-      <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span class="tag">${esc(item.mode)}</span> ${esc(item.title)}</div>
+      <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span class="tag">${esc(item.mode)}</span> ${item.branches?.length ? `<span class="tag" style="color:#86efac">🌳${item.branches.length}</span> ` : ''}${esc(item.title)}</div>
       <span style="color:var(--muted);font-size:12px;flex-shrink:0">#${item.order}</span>
     </div>
   `).join('');
@@ -175,8 +231,100 @@ function render() {
   }
 }
 
+// 語音指令切換簡報 (Web Speech API)
+function parseChineseNum(str) {
+  if (/^\d+$/.test(str)) return Number.parseInt(str, 10);
+  const map = { '零': 0, '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+  if (str === '十') return 10;
+  if (str.includes('十')) {
+    const [a, b] = str.split('十');
+    return (a ? (map[a] || 1) : 1) * 10 + (b ? (map[b] || 0) : 0);
+  }
+  return map[str] || 0;
+}
+
+let recog = null;
+let voiceOn = false;
+let lastVoiceAt = 0;
+
+function handleVoiceCommand(transcript) {
+  const now = Date.now();
+  if (now - lastVoiceAt < 2200) return;
+  const t = transcript.replace(/\s+/g, '');
+  const st = $('voiceStatus');
+  const ack = (msg) => {
+    lastVoiceAt = now;
+    st.textContent = `✅ 辨識：「${transcript}」 ➔ ${msg}`;
+    if (navigator.vibrate) try { navigator.vibrate(40); } catch {}
+  };
+  if (/下一頁|下一步|往後/.test(t)) { ctrl('next'); return ack('下一頁'); }
+  if (/上一頁|上一步|往前|回去/.test(t)) { ctrl('prev'); return ack('上一頁'); }
+  if (/開放作答|開始投票/.test(t)) { ctrl('phase', { phase: 'VOTING' }); return ack('開放作答'); }
+  if (/截止|鎖定/.test(t)) { ctrl('phase', { phase: 'LOCKED' }); return ack('截止鎖定'); }
+  if (/揭曉|公布答案|公佈答案/.test(t)) { ctrl('phase', { phase: 'REVEALED' }); return ack('揭曉答案'); }
+  if (/顯示qr|隱藏qr|切換qr|二維碼/i.test(t)) { ctrl('toggleQr'); return ack('切換 QR'); }
+  const pm = t.match(/第([零一二兩三四五六七八九十\d]+)頁/);
+  if (pm) {
+    const n = parseChineseNum(pm[1]);
+    if (n > 0) { jumpToOrder(n); return ack(`跳至第 ${n} 頁`); }
+  }
+  const jm = t.match(/(?:跳到|切到|前往|打開)(.+)/);
+  if (jm) {
+    const kw = jm[1].trim();
+    const br = (state?.branches || []).find(b => (b.label || '').includes(kw) || kw.includes(b.label || '___'));
+    if (br) { jumpToOrder(br.targetOrder); return ack(`分支「${br.label}」➔ #${br.targetOrder}`); }
+    const sl = (state?.deckList || []).find(s => (s.title || '').includes(kw));
+    if (sl) { ctrl('goto', { index: sl.index }); return ack(`跳至 #${sl.order} ${sl.title}`); }
+  }
+  st.textContent = `🎤 聆聽中：「${transcript}」（可說：下一頁、上一頁、第 5 頁、跳到＋關鍵字）`;
+}
+
+$('voiceBtn').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = $('voiceBtn');
+  const st = $('voiceStatus');
+  if (!SR) {
+    st.style.display = 'block';
+    st.textContent = '⚠ 此手機瀏覽器不支援語音辨識（Android 建議用 Chrome；iPhone 建議用 Safari 17+ 或於電腦 Chrome 開啟 /admin 語音）';
+    return;
+  }
+  if (voiceOn) {
+    voiceOn = false;
+    try { recog?.stop(); } catch {}
+    btn.classList.remove('on');
+    btn.textContent = '🎤 開啟語音指令切換（下一頁 / 第N頁 / 跳到…）';
+    st.style.display = 'none';
+    return;
+  }
+  recog = new SR();
+  recog.lang = 'zh-TW';
+  recog.continuous = true;
+  recog.interimResults = false;
+  voiceOn = true;
+  btn.classList.add('on');
+  btn.textContent = '🔴 語音聆聽中（點此關閉）';
+  st.style.display = 'block';
+  st.textContent = '🎤 請說指令：「下一頁」「上一頁」「第 5 頁」「跳到＋關鍵字」「開放作答」「揭曉答案」';
+  recog.onresult = (ev) => {
+    const r = ev.results[ev.results.length - 1];
+    if (r?.isFinal && r[0]?.transcript) handleVoiceCommand(r[0].transcript.trim());
+  };
+  recog.onend = () => {
+    if (voiceOn) { try { recog.start(); } catch {} }
+  };
+  recog.onerror = (e) => {
+    if (e.error === 'not-allowed') {
+      voiceOn = false;
+      btn.classList.remove('on');
+      btn.textContent = '🎤 開啟語音指令切換（下一頁 / 第N頁 / 跳到…）';
+      st.textContent = '⚠ 請允許麥克風權限才能使用語音指令';
+    }
+  };
+  try { recog.start(); } catch {}
+};
+
 setInterval(async () => {
-  if (!token || $('mainBox').style.display === 'none') return;
+  if ((!token && !isDemoRoom) || $('mainBox').style.display === 'none') return;
   try { state = await api('/api/admin/state'); render(); } catch {}
 }, 1200);
 </script>

@@ -560,6 +560,41 @@ async function runTests() {
     })).json();
     assert.deepEqual(batch2.created.map((c) => c.roomId), ['share-04', 'share-05']);
 
+    // Verify branching rules round-trip in deck-edit + HTML hooks for inline edit, tree view, and voice
+    const brUpsert = await (await fetch(`${base}/api/admin/deck-edit?room=editorroom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({
+        roomId: 'editorroom',
+        op: 'upsert',
+        replaceIndex: 0,
+        jumpToNew: true,
+        slideData: {
+          mode: 'BUBBLE',
+          title: 'Branching Poll',
+          opt_1: '路線A',
+          opt_2: '路線B',
+          branches: [
+            { optKey: 'opt_1', label: '前往路線A', targetOrder: 2 },
+            { optKey: 'opt_2', label: '前往路線B', targetOrder: 3 },
+          ],
+        },
+      }),
+    })).json();
+    assert.equal(brUpsert.ok, true);
+    assert.equal(brUpsert.state.branches.length, 2);
+    assert.equal(brUpsert.state.branches[0].targetOrder, 2);
+    assert.equal(brUpsert.state.deckList[0].branches.length, 2);
+
+    const [stageHtml, adminHtml, remoteHtml] = await Promise.all([
+      fetch(`${base}/`).then((r) => r.text()),
+      fetch(`${base}/admin`).then((r) => r.text()),
+      fetch(`${base}/remote`).then((r) => r.text()),
+    ]);
+    assert.ok(stageHtml.includes('sdi_inline_edit') && stageHtml.includes('applyInlineEditable'), 'stage should support PPT-style inline edit');
+    assert.ok(adminHtml.includes('pvInlineEditBtn') && adminHtml.includes('deckTreeView') && adminHtml.includes('adminBranchBar') && adminHtml.includes('adminVoiceBtn'), 'admin should include inline edit, tree view, branch bar, and voice');
+    assert.ok(remoteHtml.includes('voiceBtn') && remoteHtml.includes('branchCard') && remoteHtml.includes('handleVoiceCommand'), 'remote should include voice switch and branch jump card');
+
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
       const aRes = await fetch(`${base}${asset}`);
