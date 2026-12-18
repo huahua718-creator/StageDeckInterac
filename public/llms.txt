@@ -63,5 +63,5 @@
 ## 4. Browser UI Selectors (When Using a Browser Agent)
 - Stable `data-agent-action` attributes on `/admin`:
   - `create-blank-room`, `switch-or-create-room`, `delete-room`
-  - `view-list`, `view-flow`, `add-blank-slide`, `add-slide`, `add-interactive`, `reset-blank-deck`
+  - `add-blank-slide`, `add-slide`, `add-interactive`, `reset-blank-deck`
 - Avoid relying on visual drag/pan in the flow canvas when API calls are available.

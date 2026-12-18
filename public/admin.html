@@ -587,30 +587,30 @@
 
     .n8n-port {
       position: absolute;
-      top: 50%;
+      left: 50%;
       width: 12px;
       height: 12px;
       border-radius: 50%;
       background: #1e293b;
       border: 2px solid #64748b;
-      transform: translateY(-50%);
+      transform: translateX(-50%);
       z-index: 5;
     }
 
     .n8n-port.in {
-      left: -7px;
+      top: -7px;
     }
 
     .n8n-port.out {
-      right: -7px;
+      bottom: -7px;
       border-color: var(--sky);
     }
 
     .n8n-add-btn {
       position: absolute;
-      right: -34px;
-      top: 50%;
-      transform: translateY(-50%);
+      left: 50%;
+      bottom: -34px;
+      transform: translateX(-50%);
       width: 24px;
       height: 24px;
       border-radius: 999px;
@@ -632,22 +632,22 @@
       background: var(--accent);
       border-color: #818cf8;
       color: #fff;
-      transform: translateY(-50%) scale(1.1);
+      transform: translateX(-50%) scale(1.1);
     }
 
     .n8n-ghost-add {
       position: absolute;
-      width: 160px;
-      height: 108px;
+      width: 216px;
+      height: 68px;
       border-radius: 14px;
       border: 2px dashed #334155;
       background: rgba(15, 23, 42, .5);
       color: #94a3b8;
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 8px;
       font-size: 13px;
       font-weight: 800;
       cursor: pointer;
@@ -1085,9 +1085,7 @@
             <div class="card">
               <div class="row" style="justify-content:space-between;margin-bottom:10px">
                 <div class="row" style="gap:8px">
-                  <h3 style="margin:0">📑 講題編排</h3>
-                  <button type="button" id="viewListBtn" class="sky xs" data-agent-action="view-list">📑 清單</button>
-                  <button type="button" id="viewTreeBtn" class="ghost xs" data-agent-action="view-flow">🕸 流程畫布 (n8n)</button>
+                  <h3 style="margin:0">🕸 講題流程畫布</h3>
                 </div>
                 <div class="row" style="gap:6px">
                   <button id="addBlankSlideBtn" class="ok xs" data-agent-action="add-blank-slide" title="一鍵在目前頁面後方插入空白簡報頁">📄 +空白頁</button>
@@ -1098,8 +1096,7 @@
                   <button id="resetBlankDeckBtn" class="bad xs" data-agent-action="reset-blank-deck" title="清空目前全部頁面，重新開始空白簡報">🧹 清空重來</button>
                 </div>
               </div>
-              <div id="deckList" style="max-height:520px;overflow-y:auto"></div>
-              <div id="deckTreeView" style="display:none">
+              <div id="deckTreeView" style="display:block">
                 <div class="n8n-wrap">
                   <div class="n8n-toolbar">
                     <div class="row" style="gap:6px">
@@ -1197,6 +1194,32 @@
     </div>
   </div>
   </div>
+  </div>
+
+  <!-- 預覽直接編輯小視窗 Modal -->
+  <div id="previewEditModal" class="modal-bg" onclick="if(event.target===this)closePreviewEditModal()">
+    <div class="modal-card" style="max-width:980px;width:96vw;padding:16px">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px;gap:8px">
+        <div class="row" style="gap:8px">
+          <h3 style="margin:0;font-size:16px">✏️ 預覽直接編輯</h3>
+          <span id="pvModalTag" class="tag">--</span>
+          <span class="muted" style="font-size:12px">💡 直接點擊下方畫面文字即可像 PPT 一樣修改，點擊空白處自動儲存</span>
+        </div>
+        <div class="row" style="gap:6px">
+          <button type="button" id="pvModalUpBtn" class="ghost xs" title="往前移一頁">⬆ 上移</button>
+          <button type="button" id="pvModalDownBtn" class="ghost xs" title="往後移一頁">⬇ 下移</button>
+          <button type="button" id="pvModalImgBtn" class="ghost xs" title="上傳或更換此頁插圖">🖼 換圖</button>
+          <button type="button" id="pvModalFullEditBtn" class="sky xs" title="開啟進階欄位（版型、選項、分支、提詞）">⚙ 進階設定</button>
+          <button type="button" id="pvModalDelBtn" class="bad xs" title="刪除此頁">🗑 刪除</button>
+          <button type="button" onclick="closePreviewEditModal()" class="primary xs">✓ 完成</button>
+        </div>
+      </div>
+      <div class="pv-box" style="padding:8px">
+        <div id="pvModalViewport" class="pv-viewport" style="width:100%">
+          <iframe id="pvModalFrame" width="1280" height="720" title="預覽直接編輯畫面"></iframe>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- 投影片 / 互動題編輯器 Modal -->
@@ -2064,7 +2087,93 @@
           vp.style.height = `${Math.round(620 * s)}px`;
         }
       }
+      if ($('previewEditModal')?.classList.contains('show')) {
+        resizePreviewEditModal();
+      }
     }
+
+    let pvModalLoadedRoom = '';
+    let pvModalIdx = 0;
+
+    function resizePreviewEditModal() {
+      const vp = $('pvModalViewport'), fr = $('pvModalFrame');
+      if (!vp || !fr) return;
+      const w = vp.clientWidth;
+      if (w > 40) {
+        const s = Math.min(1, w / 1280);
+        fr.style.transform = `scale(${s})`;
+        vp.style.height = `${Math.round(720 * s)}px`;
+      }
+    }
+
+    function updatePreviewEditModalMeta() {
+      const list = state?.deckList || [];
+      const item = list[state?.idx ?? pvModalIdx];
+      if (!item) return;
+      pvModalIdx = item.index;
+      $('pvModalTag').textContent = `#${item.order} · ${item.mode}${item.layout ? '/' + item.layout : ''}`;
+      $('pvModalImgBtn').style.display = item.mode === 'SLIDE' ? 'inline-flex' : 'none';
+      $('pvModalUpBtn').disabled = item.index <= 0;
+      $('pvModalDownBtn').disabled = item.index >= list.length - 1;
+    }
+
+    async function openPreviewEditModal(idx) {
+      pvModalIdx = idx;
+      if (state && state.idx !== idx) {
+        await ctrl('goto', { index: idx });
+      }
+      const fr = $('pvModalFrame');
+      if (pvModalLoadedRoom !== roomId) {
+        pvModalLoadedRoom = roomId;
+        fr.src = `/?room=${encodeURIComponent(roomId)}&preview=1`;
+      }
+      updatePreviewEditModalMeta();
+      $('previewEditModal').classList.add('show');
+      setTimeout(() => {
+        resizePreviewEditModal();
+        syncPreviewFrames();
+      }, 30);
+    }
+
+    function closePreviewEditModal() {
+      $('previewEditModal')?.classList.remove('show');
+      if (state) renderDeckBuilder();
+    }
+
+    $('pvModalFrame')?.addEventListener('load', () => {
+      resizePreviewEditModal();
+      syncPreviewFrames();
+    });
+    $('pvModalImgBtn').onclick = () => quickUploadSlideImg(state?.idx ?? pvModalIdx);
+    $('pvModalFullEditBtn').onclick = () => {
+      const idx = state?.idx ?? pvModalIdx;
+      closePreviewEditModal();
+      openEditor({ replaceIndex: idx });
+    };
+    $('pvModalDelBtn').onclick = async () => {
+      const idx = state?.idx ?? pvModalIdx;
+      closePreviewEditModal();
+      await deleteSlide(idx);
+    };
+    $('pvModalUpBtn').onclick = async () => {
+      const idx = state?.idx ?? pvModalIdx;
+      if (idx <= 0) return;
+      await moveSlide(idx, -1);
+      await ctrl('goto', { index: idx - 1 });
+      updatePreviewEditModalMeta();
+    };
+    $('pvModalDownBtn').onclick = async () => {
+      const idx = state?.idx ?? pvModalIdx;
+      if (idx >= (state?.deckList?.length || 1) - 1) return;
+      await moveSlide(idx, 1);
+      await ctrl('goto', { index: idx + 1 });
+      updatePreviewEditModalMeta();
+    };
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && $('previewEditModal')?.classList.contains('show')) {
+        closePreviewEditModal();
+      }
+    });
 
     function buildPreviewPayload() {
       if (!state) return null;
@@ -2127,6 +2236,12 @@
         if (card.style.display === 'none') continue;
         try {
           fr.contentWindow?.postMessage({ type: 'sdi_preview_state', state: payload, inlineEdit: isStage ? pvInlineEdit : false }, location.origin);
+        } catch { }
+      }
+      if ($('previewEditModal')?.classList.contains('show')) {
+        updatePreviewEditModalMeta();
+        try {
+          $('pvModalFrame')?.contentWindow?.postMessage({ type: 'sdi_preview_state', state: payload, inlineEdit: true }, location.origin);
         } catch { }
       }
     }
@@ -3078,29 +3193,12 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
     }
     setInterval(refresh, 2000);
 
-    // ---------- 樹枝分支跳頁 & n8n 風格流程畫布 ----------
-    let deckViewMode = localStorage.getItem('sdi_deck_view') || 'list';
+    // ---------- 樹枝分支跳頁 & n8n 風格垂直流程畫布 ----------
     let flowZoom = 1;
     let flowExpanded = false;
     let flowConnectMode = false;
     let flowConnectSrcIdx = null;
     let paletteAfterIdx = -1;
-
-    function setDeckViewMode(m) {
-      deckViewMode = m === 'tree' ? 'tree' : 'list';
-      localStorage.setItem('sdi_deck_view', deckViewMode);
-      $('viewListBtn').className = deckViewMode === 'list' ? 'sky xs' : 'ghost xs';
-      $('viewTreeBtn').className = deckViewMode === 'tree' ? 'sky xs' : 'ghost xs';
-      $('deckList').style.display = deckViewMode === 'list' ? 'block' : 'none';
-      $('deckTreeView').style.display = deckViewMode === 'tree' ? 'block' : 'none';
-      if (deckViewMode !== 'tree' && flowExpanded) {
-        flowExpanded = false;
-        applyFlowExpand();
-      }
-      if (state) renderDeckBuilder();
-    }
-    $('viewListBtn').onclick = () => setDeckViewMode('list');
-    $('viewTreeBtn').onclick = () => setDeckViewMode('tree');
 
     function applyFlowExpand() {
       const grid = $('mainGrid');
@@ -3149,7 +3247,7 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
           $('n8nConnectText').textContent = `🔗 已選起點 #${src?.order || (srcIdx + 1)}「${(src?.title || '').slice(0, 14)}」→ 請點選「目標」頁面節點建立分支`;
         }
       }
-      if (state && deckViewMode === 'tree') renderN8nFlowCanvas();
+      if (state) renderN8nFlowCanvas();
     }
     $('flowConnectBtn').onclick = () => setFlowConnectMode(!flowConnectMode, null);
     $('n8nConnectCancelBtn').onclick = () => setFlowConnectMode(false, null);
@@ -3296,62 +3394,69 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
       const stage = $('n8nStage');
       if (!stage) return;
       const list = state?.deckList || [];
-      const NODE_W = 216, NODE_H = 116, COL_GAP = 86, ROW_GAP = 56, PAD_X = 36, PAD_Y = 64;
+      const NODE_W = 216, NODE_H = 116, COL_GAP = 56, ROW_GAP = 72, PAD_X = 48, PAD_Y = 36;
 
-      // Compute clean n8n-style coordinates:
-      // Default spine flows left->right; if a node has >=2 forward branches to distinct targets, fan those targets into parallel lanes!
+      // Top-to-bottom n8n-style coordinates:
+      // Main spine flows top->bottom; if a node has >=2 forward branches to distinct targets, fan those targets side-by-side horizontally!
       const pos = new Array(list.length);
-      const laneByIdx = new Map();
+      const rowByIdx = new Map();
       const colByIdx = new Map();
-      let curCol = 0;
+      let curRow = 0;
       for (let i = 0; i < list.length; i++) {
-        if (!colByIdx.has(i)) {
-          colByIdx.set(i, curCol);
-          laneByIdx.set(i, 0);
-          curCol++;
+        if (!rowByIdx.has(i)) {
+          rowByIdx.set(i, curRow);
+          colByIdx.set(i, 0);
+          curRow++;
         } else {
-          curCol = Math.max(curCol, colByIdx.get(i) + 1);
+          curRow = Math.max(curRow, rowByIdx.get(i) + 1);
         }
         const brs = list[i].branches || [];
         if (brs.length >= 2) {
           const forwardTargets = [];
           for (const b of brs) {
             const tIdx = list.findIndex(s => Number(s.order) === Number(b.targetOrder));
-            if (tIdx > i && !forwardTargets.includes(tIdx) && !colByIdx.has(tIdx)) {
+            if (tIdx > i && !forwardTargets.includes(tIdx) && !rowByIdx.has(tIdx)) {
               forwardTargets.push(tIdx);
             }
           }
           if (forwardTargets.length >= 2) {
-            const branchCol = colByIdx.get(i) + 1;
+            const branchRow = rowByIdx.get(i) + 1;
             forwardTargets.forEach((tIdx, lane) => {
-              colByIdx.set(tIdx, branchCol);
-              laneByIdx.set(tIdx, lane);
+              rowByIdx.set(tIdx, branchRow);
+              colByIdx.set(tIdx, lane);
             });
-            curCol = Math.max(curCol, branchCol + 1);
+            curRow = Math.max(curRow, branchRow + 1);
           }
         }
       }
 
+      // Compute viewport width to center single-column flows nicely
+      const vpW = $('n8nViewport')?.clientWidth || 560;
+      let maxCol = 0;
+      for (let i = 0; i < list.length; i++) maxCol = Math.max(maxCol, colByIdx.get(i) || 0);
+      const contentW = (maxCol + 1) * NODE_W + maxCol * COL_GAP;
+      const startX = Math.max(PAD_X, Math.round((vpW - contentW) / 2));
+
       let maxX = 0, maxY = 0;
       for (let i = 0; i < list.length; i++) {
         const c = colByIdx.get(i) || 0;
-        const r = laneByIdx.get(i) || 0;
-        const x = PAD_X + c * (NODE_W + COL_GAP);
+        const r = rowByIdx.get(i) || 0;
+        const x = startX + c * (NODE_W + COL_GAP);
         const y = PAD_Y + r * (NODE_H + ROW_GAP);
         pos[i] = { x, y, col: c, row: r };
         maxX = Math.max(maxX, x + NODE_W);
         maxY = Math.max(maxY, y + NODE_H);
       }
 
-      const ghostX = list.length ? pos[list.length - 1].x + NODE_W + COL_GAP : PAD_X;
-      const ghostY = list.length ? pos[list.length - 1].y + 4 : PAD_Y;
-      const canvasW = Math.max(760, ghostX + 220);
-      const canvasH = Math.max(440, maxY + 120);
+      const ghostX = list.length ? pos[list.length - 1].x : startX;
+      const ghostY = list.length ? maxY + ROW_GAP : PAD_Y;
+      const canvasW = Math.max(vpW - 4, maxX + 160);
+      const canvasH = Math.max(460, ghostY + 120);
 
       stage.style.width = `${canvasW}px`;
       stage.style.height = `${canvasH}px`;
 
-      // Build SVG edges
+      // Build SVG edges (top-to-bottom)
       const svgPaths = [];
       const edgeLabels = [];
 
@@ -3361,12 +3466,12 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
         const hasExplicitToNext = (list[i].branches || []).some(b => Number(b.targetOrder) === nextOrder);
         if (hasExplicitToNext) continue;
         const a = pos[i], b = pos[i + 1];
-        const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2;
-        const x2 = b.x, y2 = b.y + NODE_H / 2;
-        const dx = Math.max(44, Math.abs(x2 - x1) * 0.45);
-        const d = x2 >= x1
-          ? `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`
-          : `M ${x1} ${y1} C ${x1 + 60} ${y1 + 90}, ${x2 - 60} ${y2 + 90}, ${x2} ${y2}`;
+        const x1 = a.x + NODE_W / 2, y1 = a.y + NODE_H;
+        const x2 = b.x + NODE_W / 2, y2 = b.y;
+        const dy = Math.max(36, Math.abs(y2 - y1) * 0.48);
+        const d = y2 >= y1
+          ? `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`
+          : `M ${x1} ${y1} C ${x1 + 90} ${y1 + 50}, ${x2 + 90} ${y2 - 50}, ${x2} ${y2}`;
         svgPaths.push(`<path class="n8n-edge-seq" d="${d}" marker-end="url(#n8nArrowSeq)"></path>`);
       }
 
@@ -3377,21 +3482,24 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
           const tIdx = list.findIndex(s => Number(s.order) === Number(br.targetOrder));
           if (tIdx < 0) return;
           const a = pos[i], b = pos[tIdx];
-          const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2 + (bIdx - (brs.length - 1) / 2) * 14;
-          const x2 = b.x, y2 = b.y + NODE_H / 2;
+          const x1 = a.x + NODE_W / 2 + (bIdx - (brs.length - 1) / 2) * 18;
+          const y1 = a.y + NODE_H;
+          const x2 = b.x + NODE_W / 2;
+          const y2 = b.y;
           let d, lx, ly;
-          if (x2 > x1 + 10) {
-            const dx = Math.max(55, (x2 - x1) * 0.48);
-            const arch = Math.abs(a.col - b.col) > 1 && a.row === b.row ? -52 - bIdx * 18 : 0;
-            d = `M ${x1} ${y1} C ${x1 + dx} ${y1 + arch}, ${x2 - dx} ${y2 + arch}, ${x2} ${y2}`;
-            lx = (x1 + x2) / 2;
-            ly = (y1 + y2) / 2 + arch * 0.72;
+          if (y2 > y1 + 10) {
+            const dy = Math.max(42, (y2 - y1) * 0.45);
+            const skipSameCol = a.col === b.col && Math.abs(b.row - a.row) > 1;
+            const archX = skipSameCol ? (NODE_W / 2 + 54 + bIdx * 24) : 0;
+            d = `M ${x1} ${y1} C ${x1 + archX} ${y1 + dy}, ${x2 + archX} ${y2 - dy}, ${x2} ${y2}`;
+            lx = (x1 + x2) / 2 + archX * 0.78;
+            ly = (y1 + y2) / 2;
           } else {
-            // Backward loop or same-column branch: arch smoothly above
-            const topY = Math.min(y1, y2) - 72 - bIdx * 20;
-            d = `M ${x1} ${y1} C ${x1 + 60} ${topY}, ${x2 - 60} ${topY}, ${x2} ${y2}`;
-            lx = (x1 + x2) / 2;
-            ly = topY + 10;
+            // Backward loop or same-row branch: arch smoothly to the right
+            const rightX = Math.max(a.x, b.x) + NODE_W + 56 + bIdx * 26;
+            d = `M ${x1} ${y1} C ${rightX} ${y1 + 40}, ${rightX} ${y2 - 40}, ${x2} ${y2}`;
+            lx = rightX - 6;
+            ly = (y1 + y2) / 2;
           }
           svgPaths.push(`<path class="n8n-edge-branch" d="${d}" marker-end="url(#n8nArrowBr)"></path>`);
           edgeLabels.push(`
@@ -3415,7 +3523,7 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
           <div class="n8n-node ${isActive ? 'active' : ''} ${isSrc ? 'connect-src' : ''} ${isTgt ? 'connect-target' : ''}"
             style="left:${p.x}px;top:${p.y}px"
             onclick="handleFlowNodeClick(${idx})"
-            ondblclick="event.stopPropagation();openEditor({replaceIndex:${idx}})">
+            ondblclick="event.stopPropagation();openPreviewEditModal(${idx})">
             <div class="n8n-node-bar" style="background:${meta.color}"></div>
             <div class="n8n-port in"></div>
             <div class="n8n-port out"></div>
@@ -3426,7 +3534,7 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
                 <span>${meta.icon} ${esc(meta.label)}</span>
               </div>
               <div class="n8n-node-actions">
-                <button type="button" title="編輯內容" onclick="event.stopPropagation();openEditor({replaceIndex:${idx}})">✏️</button>
+                <button type="button" title="跳出預覽視窗直接編輯" onclick="event.stopPropagation();openPreviewEditModal(${idx})">✏️</button>
                 <button type="button" title="從此頁拉出分支連線" onclick="event.stopPropagation();setFlowConnectMode(true,${idx})">🔗</button>
                 <button type="button" class="del" title="刪除此頁" onclick="event.stopPropagation();deleteSlide(${idx})">🗑</button>
               </div>
@@ -3510,41 +3618,9 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
     }
 
     function renderDeckBuilder() {
-      const list = state?.deckList || [];
-      if (deckViewMode === 'list') {
-        $('deckList').style.display = 'block';
-        $('deckTreeView').style.display = 'none';
-        $('deckList').innerHTML = list.map((item, idx) => `
-      <div class="q-item ${item.index === state.idx ? 'active' : ''}">
-        <div class="q-main" onclick="ctrl('goto',{index:${item.index}})">
-          ${item.mediaUrl ? `<img class="q-thumb" src="${esc(item.mediaUrl)}" alt="">` : ''}
-          <div style="min-width:0;flex:1">
-            <div style="margin-bottom:3px">
-              <span class="tag">#${item.order}</span>
-              <span class="tag">${esc(item.mode)}</span>
-              ${item.layout ? `<span class="tag">${esc(item.layout)}</span>` : ''}
-              ${item.branches?.length ? `<span class="tag ok">🌳 ${item.branches.length} 分支</span>` : ''}
-            </div>
-            <div class="q-title">${esc(item.title)}</div>
-          </div>
-        </div>
-        <div class="row" style="gap:4px;flex-shrink:0">
-          <button class="ghost xs" title="上移" onclick="moveSlide(${idx},-1)" ${idx === 0 ? 'disabled' : ''}>⬆</button>
-          <button class="ghost xs" title="下移" onclick="moveSlide(${idx},1)" ${idx === list.length - 1 ? 'disabled' : ''}>⬇</button>
-          ${item.mode === 'SLIDE' ? `<button class="ghost xs" title="一鍵上傳此頁插圖" onclick="quickUploadSlideImg(${idx})">🖼</button>` : ''}
-          <button class="ghost xs" title="編輯內容與分支" onclick="openEditor({replaceIndex:${idx}})">✏️</button>
-          <button class="sky xs" title="在此頁後方插入互動題" onclick="openEditor({afterIndex:${idx},presetMode:'BUBBLE'})">➕題</button>
-          <button class="ghost xs" title="刪除此頁" onclick="deleteSlide(${idx})">🗑</button>
-        </div>
-      </div>
-    `).join('');
-      } else {
-        $('deckList').style.display = 'none';
-        $('deckTreeView').style.display = 'block';
-        renderN8nFlowCanvas();
-      }
+      $('deckTreeView').style.display = 'block';
+      renderN8nFlowCanvas();
     }
-    setDeckViewMode(deckViewMode);
 
     // ---------- 語音指令切換簡報 (Admin) ----------
     function parseChineseNum(str) {
