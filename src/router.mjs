@@ -271,6 +271,14 @@ export async function createAppContext() {
       if (req.method === 'GET' && (pathname === '/m' || pathname === '/pc')) return sendHtml(req, res, 'mobile');
       if (req.method === 'GET' && pathname === '/admin') return sendHtml(req, res, 'admin');
       if (req.method === 'GET' && pathname === '/remote') return sendHtml(req, res, 'remote');
+      if (req.method === 'GET' && (pathname === '/llms.txt' || pathname === '/agent-guide.md')) {
+        const guidePath = path.join(PUBLIC_DIR, 'llms.txt');
+        if (fs.existsSync(guidePath)) {
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
+          res.end(fs.readFileSync(guidePath, 'utf8'));
+          return;
+        }
+      }
 
       // Global short-link redirector (/go/:slug, /api/go?slug=..., or Vercel rewrite ?go_slug=...)
       if (req.method === 'GET' && (pathname.startsWith('/go/') || pathname === '/api/go' || reqUrl.searchParams.has('go_slug'))) {
@@ -509,6 +517,24 @@ export async function createAppContext() {
           });
         }
         return sendJson(res, 200, { ok: true, role: 'master', rooms: await store.listRooms() });
+      }
+
+      // Master-only Delete Custom Room
+      if (req.method === 'POST' && pathname === '/api/admin/room-delete') {
+        const body = await readJsonBody(req);
+        const auth = await getAuthRole(req, body, roomId);
+        if (!auth.ok || auth.role !== 'master') {
+          return sendJson(res, 403, { ok: false, message: '僅超級管理員可刪除房間' });
+        }
+        const targetRoomId = sanitizeRoomId(body.targetRoomId || '');
+        if (!targetRoomId) {
+          return sendJson(res, 400, { ok: false, message: '請指定要刪除的房間代碼' });
+        }
+        await store.deleteRoom(targetRoomId);
+        return sendJson(res, 200, {
+          ok: true,
+          rooms: await store.listRooms(),
+        });
       }
 
       // Master-only Room Access Management

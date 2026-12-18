@@ -593,7 +593,48 @@ async function runTests() {
     ]);
     assert.ok(stageHtml.includes('sdi_inline_edit') && stageHtml.includes('applyInlineEditable'), 'stage should support PPT-style inline edit');
     assert.ok(adminHtml.includes('pvInlineEditBtn') && adminHtml.includes('deckTreeView') && adminHtml.includes('adminBranchBar') && adminHtml.includes('adminVoiceBtn'), 'admin should include inline edit, tree view, branch bar, and voice');
+    assert.ok(adminHtml.includes('addBlankSlideBtn') && adminHtml.includes('resetBlankDeckBtn') && adminHtml.includes('newBlankRoomBtn') && adminHtml.includes('n8nStage') && adminHtml.includes('renderN8nFlowCanvas'), 'admin should include blank slide/room, reset, and n8n flow canvas');
     assert.ok(remoteHtml.includes('voiceBtn') && remoteHtml.includes('branchCard') && remoteHtml.includes('handleVoiceCommand'), 'remote should include voice switch and branch jump card');
+
+    // Verify blank deck reset, last-slide delete reset, setBranches, room-delete, and /llms.txt
+    const llmsRes = await fetch(`${base}/llms.txt`);
+    assert.equal(llmsRes.status, 200, '/llms.txt should return HTTP 200');
+    assert.ok((await llmsRes.text()).includes('StageDeckInteract'), '/llms.txt should contain agent guide');
+
+    const blankRes = await (await fetch(`${base}/api/admin/deck-edit?room=tempblank`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'resetBlank', title: '空白測試講題' }),
+    })).json();
+    assert.equal(blankRes.ok, true);
+    assert.equal(blankRes.state.total, 1);
+    assert.equal(blankRes.state.title, '空白測試講題');
+
+    const delLastRes = await (await fetch(`${base}/api/admin/deck-edit?room=tempblank`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'delete', index: 0, allowResetLast: true }),
+    })).json();
+    assert.equal(delLastRes.ok, true);
+    assert.equal(delLastRes.state.total, 1);
+    assert.equal(delLastRes.state.title, '未命名講座');
+
+    const setBrRes = await (await fetch(`${base}/api/admin/deck-edit?room=editorroom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'setBranches', index: 0, branches: [{ optKey: '', label: '快速跳轉', targetOrder: 2 }] }),
+    })).json();
+    assert.equal(setBrRes.ok, true);
+    assert.equal(setBrRes.state.deckList[0].branches.length, 1);
+    assert.equal(setBrRes.state.deckList[0].branches[0].label, '快速跳轉');
+
+    const delRoomRes = await (await fetch(`${base}/api/admin/room-delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ targetRoomId: 'tempblank' }),
+    })).json();
+    assert.equal(delRoomRes.ok, true);
+    assert.ok(!delRoomRes.rooms.some((r) => r.roomId === 'tempblank'), 'tempblank should be deleted from rooms');
 
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {

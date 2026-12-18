@@ -142,6 +142,20 @@ function toBuildArgs(item, order, rIdx) {
   });
 }
 
+function createBlankSlide(order = 1, title = '', subtitle = '') {
+  return toBuildArgs(
+    {
+      mode: 'SLIDE',
+      layout: order === 1 ? 'COVER' : 'BULLETS',
+      title: title || (order === 1 ? '未命名講座' : `新空白頁 #${order}`),
+      subtitle: subtitle || (order === 1 ? '點擊直接編輯，或在流程畫布按 ＋ 新增頁面' : ''),
+      body: '',
+    },
+    order,
+    Date.now() % 100000
+  );
+}
+
 function mutateDeckArray(currentDeck, opPayload) {
   const next = currentDeck.slice();
   const { op } = opPayload;
@@ -172,6 +186,24 @@ function mutateDeckArray(currentDeck, opPayload) {
     const idx = Number(opPayload.index);
     if (next.length > 1 && idx >= 0 && idx < next.length) {
       next.splice(idx, 1);
+    } else if (next.length === 1 && idx === 0 && opPayload.allowResetLast) {
+      next[0] = createBlankSlide(1);
+    }
+  } else if (op === 'resetBlank') {
+    next.splice(0, next.length, createBlankSlide(1, opPayload.title || '未命名講座', opPayload.subtitle || '點擊直接編輯，或在流程畫布按 ＋ 新增頁面'));
+  } else if (op === 'setBranches') {
+    const idx = Number(opPayload.index);
+    if (idx >= 0 && idx < next.length) {
+      const cur = next[idx];
+      next[idx] = toBuildArgs(
+        {
+          ...cur,
+          branches: Array.isArray(opPayload.branches) ? opPayload.branches : [],
+        },
+        idx + 1,
+        idx + 1
+      );
+      next[idx].id = cur.id;
     }
   } else if (op === 'batchSlides') {
     const incoming = (opPayload.slides || []).map((s, i) => toBuildArgs(s, i + 1, Date.now() % 10000 + i));
@@ -774,7 +806,17 @@ export class MemoryRoomStore {
     const prevIdx = room.session.currentIndex;
     room.deck = updatedDeck;
     room.explicitSheetLock = true;
-    if (opPayload.op === 'batchSlides' && !opPayload.append) {
+    if (opPayload.op === 'resetBlank') {
+      room.source = '空白簡報';
+      room.deckUrl = '';
+      room.configUrl = '';
+      if (opPayload.title) room.config = sanitizeConfig({ ...room.config, event_title: opPayload.title });
+      room.responses.clear();
+      room.session.currentIndex = 0;
+      room.session.subStep = 0;
+      room.session.phase = getInitialPhaseForSlide(updatedDeck[0]);
+      room.session.timerEndsAt = 0;
+    } else if (opPayload.op === 'batchSlides' && !opPayload.append) {
       room.source = opPayload.sourceLabel || 'PDF / 圖片簡報匯入';
       room.session.currentIndex = 0;
       room.session.subStep = 0;
@@ -841,6 +883,17 @@ export class MemoryRoomStore {
 
   async deleteRoomAccess(roomId) {
     const id = sanitizeRoomId(roomId);
+    this.roomAccess.delete(id);
+    return true;
+  }
+
+  async deleteRoom(roomId) {
+    const id = sanitizeRoomId(roomId);
+    const presetIds = new Set(['main', 'demo', ...listPresets().map((p) => p.id)]);
+    if (presetIds.has(id)) {
+      throw new Error('內建示範與主房間不可刪除，請改用「清空為空白簡報」');
+    }
+    this.rooms.delete(id);
     this.roomAccess.delete(id);
     return true;
   }
@@ -1573,7 +1626,16 @@ export class UpstashRedisRoomStore {
     state.pkg.deck = updatedDeck;
     state.pkg.explicitSheetLock = true;
 
-    if (opPayload.op === 'batchSlides' && !opPayload.append) {
+    if (opPayload.op === 'resetBlank') {
+      state.pkg.source = '空白簡報';
+      state.pkg.deckUrl = '';
+      state.pkg.configUrl = '';
+      if (opPayload.title) state.pkg.config = sanitizeConfig({ ...state.pkg.config, event_title: opPayload.title });
+      state.session.currentIndex = 0;
+      state.session.subStep = 0;
+      state.session.phase = getInitialPhaseForSlide(updatedDeck[0]);
+      state.session.timerEndsAt = 0;
+    } else if (opPayload.op === 'batchSlides' && !opPayload.append) {
       state.pkg.source = opPayload.sourceLabel || 'PDF / 圖片簡報匯入';
       state.session.currentIndex = 0;
       state.session.subStep = 0;
@@ -1684,6 +1746,21 @@ export class UpstashRedisRoomStore {
   async deleteRoomAccess(roomId) {
     const id = sanitizeRoomId(roomId);
     await this._cmd(['HDEL', 'sdi:room_access', id]);
+    return true;
+  }
+
+  async deleteRoom(roomId) {
+    const id = sanitizeRoomId(roomId);
+    const presetIds = new Set(['main', 'demo', ...listPresets().map((p) => p.id)]);
+    if (presetIds.has(id)) {
+      throw new Error('內建示範與主房間不可刪除，請改用「清空為空白簡報」');
+    }
+    const k = this._keys(id);
+    await this._pipeline([
+      ['DEL', k.pkg],
+      ['DEL', k.session],
+      ['HDEL', 'sdi:room_access', id],
+    ]);
     return true;
   }
 

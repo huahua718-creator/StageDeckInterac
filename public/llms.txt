@@ -1,0 +1,67 @@
+# StageDeckInteract — AI Agent Operation Guide (/llms.txt)
+
+> READ THIS FIRST before operating StageDeckInteract or creating/editing presentation decks.
+> Prefer the structured HTTP JSON APIs below over clicking DOM elements whenever you have network/API access.
+
+## 1. Authentication & Room Isolation
+- Every presentation lives in a `room` (`?room=<roomId>`, alphanumeric + `-` + `_`, max 32 chars).
+- Public sandbox rooms (no password required): `demo-parent`, `demo-ai`, `demo`.
+- Protected rooms require header `x-admin-password: <password>` (or JSON body `password`).
+- Never modify `main` unless explicitly requested; create a dedicated room (e.g. `ai-talk-01`) first.
+
+## 2. Recommended Workflow to Build a Deck (API-First)
+1. **Start Clean (Blank Deck)**:
+   `POST /api/admin/deck-edit?room=<roomId>`
+   `{ "op": "resetBlank", "title": "講座主標題" }`
+2. **Batch Create Slides (Preferred over one-by-one clicks)**:
+   `POST /api/admin/deck-edit?room=<roomId>`
+   ```json
+   {
+     "op": "batchSlides",
+     "append": false,
+     "sourceLabel": "AI Agent Generated",
+     "slides": [
+       { "mode": "SLIDE", "layout": "COVER", "title": "主標題", "subtitle": "副標題", "speakerNote": "開場口白" },
+       { "mode": "BUBBLE", "title": "互動提問？", "opt_1": "選項一", "opt_2": "選項二", "opt_3": "選項三", "timerSec": 30 },
+       { "mode": "SLIDE", "layout": "BULLETS", "title": "重點整理", "body": "重點一|重點二|重點三" }
+     ]
+   }
+   ```
+3. **Update Theme & Event Metadata**:
+   `POST /api/admin/deck-edit?room=<roomId>`
+   `{ "op": "updateConfig", "config": { "event_title": "...", "event_subtitle": "...", "bg_theme": "DARK_NEBULA", "primary_color": "#6366f1" } }`
+4. **Insert / Update / Move / Delete / Branch Single Slide**:
+   - Insert/Replace: `{ "op": "upsert", "afterIndex": 0, "replaceIndex": null, "jumpToNew": true, "slideData": { ... } }`
+   - Delete slide: `{ "op": "delete", "index": 2, "allowResetLast": true }`
+   - Reorder slide: `{ "op": "move", "index": 2, "direction": -1 }`
+   - Connect branch: `{ "op": "setBranches", "index": 1, "branches": [{ "optKey": "opt_1", "label": "路線A", "targetOrder": 3 }] }`
+5. **Delete Custom Room (Master only)**:
+   `POST /api/admin/room-delete` with `{ "targetRoomId": "<roomId>" }`
+6. **Verify Output**:
+   - Inspect state: `GET /api/admin/state?room=<roomId>` (with `x-admin-password`)
+   - Visual check: open `/?room=<roomId>&preview=1` (Stage 16:9) and `/m?room=<roomId>&preview=1` (Mobile).
+
+## 3. Valid Modes, Layouts & Body Syntax
+- **Modes (`mode`)**: `SLIDE`, `BUBBLE`, `SPECTRUM`, `MYTH`, `QUADRANT`, `TREE`, `DANMAKU`
+- **SLIDE Layouts (`layout`)**:
+  - `COVER`: cover page with QR code
+  - `QUOTE`: quote text (`原文|翻譯`)
+  - `BULLETS`: progressive bullets separated by `|`
+  - `SPLIT`: two columns separated by `::`, items by `|`
+  - `MEDIA`: full image (`mediaUrl`); prefix `body` with `JOIN_QR` for left-image + right-QR
+  - `DIAGRAM`: Mermaid code in `body`
+  - `CHART`: `type: bar|pie|donut|line|radar`, `unit: %`, `Label: 42`
+  - `CARDS`: cards separated by `::`, fields by `|` (`Title|Line1|Line2`)
+  - `LINKS`: links separated by `::`, fields by `|` (`TAG|Title|URL|Desc|slug`)
+  - `HANDOFF`: external Canva/deck jump (`URL|ButtonLabel|Desc`)
+  - `VIDEO`: YouTube embed (`URL|startSec|Caption`)
+  - `EMBED`: iframe embed (`URL|Caption`)
+  - `GALLERY`: slideshow (`url1|url2|...|intervalSec|youtubeMusicUrl`)
+- **Themes (`bg_theme`)**: `DARK_NEBULA`, `CLEAN_LIGHT`, `WARM_PAPER`, `TECH_GRID`
+- **MYTH Mode**: requires `correctOpt` (e.g. `opt_1`), `explanation`, and `timerSec` (e.g. `15`).
+
+## 4. Browser UI Selectors (When Using a Browser Agent)
+- Stable `data-agent-action` attributes on `/admin`:
+  - `create-blank-room`, `switch-or-create-room`, `delete-room`
+  - `view-list`, `view-flow`, `add-blank-slide`, `add-slide`, `add-interactive`, `reset-blank-deck`
+- Avoid relying on visual drag/pan in the flow canvas when API calls are available.

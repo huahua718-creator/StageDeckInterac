@@ -5,6 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>視覺化講座編排與控場後台 — StageDeckInteract</title>
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="AI Agent Operation Guide">
+  <meta name="ai-agent-guide" content="/llms.txt">
   <style>
     :root {
       --bg: #0b1120;
@@ -370,45 +372,349 @@
       box-shadow: 0 0 0 2px rgba(245, 158, 11, .2);
     }
 
-    .tree-node {
-      position: relative;
-      padding: 8px 10px;
-      border-radius: 10px;
+    /* n8n-style Workflow Flow Canvas */
+    .grid.flow-expanded {
+      grid-template-columns: 1fr;
+    }
+
+    .grid.flow-expanded .right-col {
+      display: none;
+    }
+
+    .n8n-wrap {
+      border-radius: 14px;
       border: 1px solid var(--border);
-      background: #0e172a;
-      margin-bottom: 6px;
-    }
-
-    .tree-node.active {
-      border-color: var(--sky);
-      background: rgba(56, 189, 248, .13);
-    }
-
-    .tree-branches {
-      margin: 6px 0 0 18px;
-      padding-left: 12px;
-      border-left: 2px dashed rgba(56, 189, 248, .45);
+      background: #0a101f;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 5px;
     }
 
-    .tree-edge {
+    .n8n-toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: 8px;
-      padding: 5px 9px;
-      border-radius: 8px;
-      background: rgba(15, 23, 42, .85);
-      border: 1px solid rgba(56, 189, 248, .28);
+      padding: 8px 12px;
+      background: #10192d;
+      border-bottom: 1px solid var(--border);
       font-size: 12px;
+    }
+
+    .n8n-viewport {
+      position: relative;
+      height: 500px;
+      overflow: auto;
+      cursor: grab;
+      background-color: #090f1e;
+      background-image: radial-gradient(rgba(148, 163, 184, .22) 1px, transparent 1px);
+      background-size: 20px 20px;
+      user-select: none;
+    }
+
+    .grid.flow-expanded .n8n-viewport {
+      height: 66vh;
+      min-height: 520px;
+    }
+
+    .n8n-viewport.panning {
+      cursor: grabbing;
+    }
+
+    .n8n-stage {
+      position: relative;
+      transform-origin: 0 0;
+      min-width: 100%;
+      min-height: 100%;
+    }
+
+    .n8n-svg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .n8n-edge-seq {
+      fill: none;
+      stroke: #475569;
+      stroke-width: 2.5;
+    }
+
+    .n8n-edge-branch {
+      fill: none;
+      stroke: #38bdf8;
+      stroke-width: 2.5;
+      stroke-dasharray: 6 4;
+    }
+
+    .n8n-edge-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #0f172a;
+      border: 1px solid rgba(56, 189, 248, .55);
+      color: #e0f2fe;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      z-index: 6;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .45);
+    }
+
+    .n8n-edge-label button {
+      padding: 0 4px;
+      font-size: 10px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, .25);
+      color: #fecaca;
+      border: none;
       cursor: pointer;
     }
 
-    .tree-edge:hover {
+    .n8n-node {
+      position: absolute;
+      width: 216px;
+      border-radius: 14px;
+      background: #131e36;
+      border: 1.5px solid #2a3b5c;
+      box-shadow: 0 8px 22px rgba(2, 6, 23, .45);
+      transition: border-color .15s, box-shadow .15s, transform .15s;
+      z-index: 4;
+      cursor: pointer;
+    }
+
+    .n8n-node:hover {
+      border-color: #64748b;
+      transform: translateY(-2px);
+    }
+
+    .n8n-node.active {
       border-color: var(--sky);
-      background: rgba(56, 189, 248, .15);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, .25), 0 10px 26px rgba(2, 6, 23, .6);
+    }
+
+    .n8n-node.connect-src {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, .35);
+    }
+
+    .n8n-node.connect-target:hover {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, .35);
+    }
+
+    .n8n-node-bar {
+      height: 5px;
+      border-radius: 12px 12px 0 0;
+    }
+
+    .n8n-node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px 4px;
+    }
+
+    .n8n-node-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #cbd5e1;
+      min-width: 0;
+    }
+
+    .n8n-node-actions {
+      display: inline-flex;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .n8n-node-actions button {
+      padding: 2px 5px;
+      font-size: 11px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, .85);
+      border: 1px solid #2b3a55;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+
+    .n8n-node-actions button:hover {
+      border-color: var(--sky);
+      color: #fff;
+    }
+
+    .n8n-node-actions button.del:hover {
+      border-color: var(--bad);
+      color: #fecaca;
+      background: rgba(239, 68, 68, .2);
+    }
+
+    .n8n-node-body {
+      padding: 4px 10px 10px;
+    }
+
+    .n8n-node-title {
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.35;
+      color: #f8fafc;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 34px;
+    }
+
+    .n8n-node-meta {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .n8n-port {
+      position: absolute;
+      top: 50%;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 2px solid #64748b;
+      transform: translateY(-50%);
+      z-index: 5;
+    }
+
+    .n8n-port.in {
+      left: -7px;
+    }
+
+    .n8n-port.out {
+      right: -7px;
+      border-color: var(--sky);
+    }
+
+    .n8n-add-btn {
+      position: absolute;
+      right: -34px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1.5px solid #475569;
+      color: #e2e8f0;
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      z-index: 6;
+    }
+
+    .n8n-add-btn:hover {
+      background: var(--accent);
+      border-color: #818cf8;
+      color: #fff;
+      transform: translateY(-50%) scale(1.1);
+    }
+
+    .n8n-ghost-add {
+      position: absolute;
+      width: 160px;
+      height: 108px;
+      border-radius: 14px;
+      border: 2px dashed #334155;
+      background: rgba(15, 23, 42, .5);
+      color: #94a3b8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      z-index: 4;
+    }
+
+    .n8n-ghost-add:hover {
+      border-color: var(--sky);
+      color: #e0f2fe;
+      background: rgba(56, 189, 248, .1);
+    }
+
+    .n8n-palette {
+      position: fixed;
+      z-index: 120;
+      width: 280px;
+      background: #101a30;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .65);
+      display: none;
+    }
+
+    .n8n-palette.show {
+      display: block;
+    }
+
+    .n8n-palette-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .n8n-palette-item {
+      text-align: left;
+      padding: 8px 9px;
+      border-radius: 10px;
+      background: #0b1326;
+      border: 1px solid #24334f;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .n8n-palette-item:hover {
+      border-color: var(--sky);
+      background: rgba(56, 189, 248, .14);
+    }
+
+    .n8n-connect-banner {
+      display: none;
+      padding: 7px 12px;
+      background: rgba(245, 158, 11, .16);
+      border-bottom: 1px solid rgba(245, 158, 11, .45);
+      color: #fef3c7;
+      font-size: 12px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .n8n-connect-banner.show {
+      display: flex;
     }
 
     button.voice-on {
@@ -611,7 +917,9 @@
           <div id="newRoomWrap" class="row" style="gap:6px">
             <input id="newRoomInput" type="text" placeholder="輸入新房號 (如 workshop)"
               style="min-width:160px;padding:6px 10px;font-size:13px">
-            <button id="switchNewRoomBtn" class="ghost xs">➕ 建立 / 切換</button>
+            <button id="switchNewRoomBtn" class="ghost xs" data-agent-action="switch-or-create-room">➕ 建立 / 切換</button>
+            <button id="newBlankRoomBtn" class="sky xs" data-agent-action="create-blank-room" title="建立一個只有 1 張空白封面頁的新講題房間">📄 開空白講題</button>
+            <button id="deleteRoomBtn" class="bad xs" style="display:none" data-agent-action="delete-room" title="刪除此自建房間">🗑 刪房間</button>
           </div>
           <button type="button" id="reloginBtn" class="ghost xs">🔐 切換講題 / 登入其他帳號</button>
         </div>
@@ -778,18 +1086,64 @@
               <div class="row" style="justify-content:space-between;margin-bottom:10px">
                 <div class="row" style="gap:8px">
                   <h3 style="margin:0">📑 講題編排</h3>
-                  <button type="button" id="viewListBtn" class="sky xs">📑 清單</button>
-                  <button type="button" id="viewTreeBtn" class="ghost xs">🌳 流程樹</button>
+                  <button type="button" id="viewListBtn" class="sky xs" data-agent-action="view-list">📑 清單</button>
+                  <button type="button" id="viewTreeBtn" class="ghost xs" data-agent-action="view-flow">🕸 流程畫布 (n8n)</button>
                 </div>
-                <div class="row">
-                  <button id="addSlideBtn" class="ghost xs">➕ 新增簡報頁</button>
+                <div class="row" style="gap:6px">
+                  <button id="addBlankSlideBtn" class="ok xs" data-agent-action="add-blank-slide" title="一鍵在目前頁面後方插入空白簡報頁">📄 +空白頁</button>
+                  <button id="addSlideBtn" class="ghost xs" data-agent-action="add-slide">➕ 新增簡報頁</button>
                   <button id="addLinksBtn" class="ghost xs">🔗 網址頁</button>
                   <button id="addHandoffBtn" class="ghost xs">🎬 Canva 接軌</button>
-                  <button id="addInterBtn" class="sky xs">➕ 互動題</button>
+                  <button id="addInterBtn" class="sky xs" data-agent-action="add-interactive">➕ 互動題</button>
+                  <button id="resetBlankDeckBtn" class="bad xs" data-agent-action="reset-blank-deck" title="清空目前全部頁面，重新開始空白簡報">🧹 清空重來</button>
                 </div>
               </div>
               <div id="deckList" style="max-height:520px;overflow-y:auto"></div>
-              <div id="deckTreeView" style="display:none;max-height:520px;overflow-y:auto"></div>
+              <div id="deckTreeView" style="display:none">
+                <div class="n8n-wrap">
+                  <div class="n8n-toolbar">
+                    <div class="row" style="gap:6px">
+                      <button type="button" id="flowAddBlankBtn" class="ok xs">📄 +空白頁</button>
+                      <button type="button" id="flowConnectBtn" class="ghost xs" title="點選起點節點再點目標節點，建立條件跳頁連線">🔗 連線分支</button>
+                      <button type="button" id="flowExpandBtn" class="sky xs" title="展開為全寬流程畫布">⤢ 全寬畫布</button>
+                    </div>
+                    <div class="row" style="gap:6px">
+                      <span class="muted" style="font-size:11px">── 順序 ｜ ╌╌ 分支</span>
+                      <button type="button" id="flowZoomOutBtn" class="ghost xs">−</button>
+                      <span id="flowZoomVal" class="tag" style="margin:0">100%</span>
+                      <button type="button" id="flowZoomInBtn" class="ghost xs">＋</button>
+                      <button type="button" id="flowZoomResetBtn" class="ghost xs">🎯</button>
+                    </div>
+                  </div>
+                  <div id="n8nConnectBanner" class="n8n-connect-banner">
+                    <span id="n8nConnectText">🔗 連線模式：請點選「起點」頁面節點</span>
+                    <button type="button" id="n8nConnectCancelBtn" class="ghost xs">取消連線</button>
+                  </div>
+                  <div id="n8nViewport" class="n8n-viewport">
+                    <div id="n8nStage" class="n8n-stage"></div>
+                  </div>
+                </div>
+              </div>
+              <div id="n8nPalette" class="n8n-palette">
+                <div class="row" style="justify-content:space-between">
+                  <strong id="n8nPaletteTitle" style="font-size:12px">➕ 選擇要插入的節點類型</strong>
+                  <button type="button" onclick="closeNodePalette()" class="ghost xs">✕</button>
+                </div>
+                <div class="n8n-palette-grid">
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddBlank()">📄 空白簡報頁<div class="muted" style="font-size:10px;font-weight:400">一鍵立即插入</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('SLIDE','BULLETS')">📋 條列重點<div class="muted" style="font-size:10px;font-weight:400">漸進淡入條列</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('SLIDE','SPLIT')">⚖️ 雙欄對比<div class="muted" style="font-size:10px;font-weight:400">左右欄位呈現</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('SLIDE','CARDS')">🗂 步驟圖卡<div class="muted" style="font-size:10px;font-weight:400">3~4 張資訊卡</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('BUBBLE','')">🫧 氣泡投票<div class="muted" style="font-size:10px;font-weight:400">重力碰撞互動</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('SPECTRUM','')">⚖️ 天秤光譜<div class="muted" style="font-size:10px;font-weight:400">雙極立場拉鋸</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('MYTH','')">⚡ 迷思競賽<div class="muted" style="font-size:10px;font-weight:400">限時揭曉正解</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('QUADRANT','')">🎯 四象限落點<div class="muted" style="font-size:10px;font-weight:400">二維座標定位</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('TREE','')">🌳 願景之樹<div class="muted" style="font-size:10px;font-weight:400">星光祝福聚合</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('DANMAKU','')">💬 即時彈幕<div class="muted" style="font-size:10px;font-weight:400">Q&amp;A 留言聚焦</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('SLIDE','LINKS')">🔗 實作網址<div class="muted" style="font-size:10px;font-weight:400">QR + 筆電連結</div></button>
+                  <button type="button" class="n8n-palette-item" onclick="paletteAddPreset('SLIDE','HANDOFF')">🎬 外部簡報<div class="muted" style="font-size:10px;font-weight:400">Canva/PPT 跳轉</div></button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -804,6 +1158,7 @@
                   <button type="button" id="pvInlineEditBtn" class="sky xs" title="像 PPT 一樣直接點擊大螢幕預覽文字修改">✏️ 預覽直接編輯：開</button>
                   <button type="button" id="pvExpandBtn" class="ghost xs" title="切換全寬並排放大預覽">⤢ 放大</button>
                   <button type="button" id="pvEditCurBtn" class="primary xs">⚙ 完整編輯</button>
+                  <button type="button" id="pvDelCurBtn" class="bad xs" title="刪除目前這一頁">🗑 刪除此頁</button>
                 </div>
               </div>
               <div id="pvGrid" class="pv-grid">
@@ -1028,9 +1383,12 @@
       </div>
 
       <div class="field"><label>講者口白提詞 (speaker_note)</label><textarea id="edNote" rows="2"></textarea></div>
-      <div class="row" style="justify-content:flex-end;margin-top:14px">
-        <button onclick="closeEditor()" class="ghost">取消</button>
-        <button id="edSaveBtn" class="primary">💾 儲存並套用到線上簡報</button>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button type="button" id="edDeleteBtn" class="bad" style="display:none">🗑 刪除此頁</button>
+        <div class="row" style="margin-left:auto">
+          <button onclick="closeEditor()" class="ghost">取消</button>
+          <button id="edSaveBtn" class="primary">💾 儲存並套用到線上簡報</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1544,6 +1902,37 @@
       switchRoom(val);
     };
     $('newRoomInput').onkeydown = e => { if (e.key === 'Enter') $('switchNewRoomBtn').click(); };
+
+    $('newBlankRoomBtn').onclick = async () => {
+      let target = $('newRoomInput').value.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      if (!target) {
+        const d = new Date();
+        const defName = `talk-${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+        const input = prompt('請輸入新空白講題的房間代碼（限英數字、-、_）：', defName);
+        if (!input) return;
+        target = input.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+        if (!target) return;
+      }
+      $('newRoomInput').value = '';
+      await switchRoom(target);
+      const res = await api('/api/admin/deck-edit', 'POST', { op: 'resetBlank', title: `新講座 (${target})` });
+      state = res.state;
+      await refreshRoomsList();
+      render();
+    };
+
+    $('deleteRoomBtn').onclick = async () => {
+      if (authRole !== 'master') return;
+      if (!confirm(`確定要刪除整個自建房間「${roomId}」嗎？（此動作無法復原）`)) return;
+      try {
+        const deleting = roomId;
+        const res = await api('/api/admin/room-delete', 'POST', { targetRoomId: deleting });
+        if (res.rooms) roomsList = res.rooms;
+        await switchRoom('main');
+      } catch (e) {
+        alert('刪除房間失敗：' + e.message);
+      }
+    };
 
     async function setupLinks(remoteToken) {
       let baseUrl = location.origin;
@@ -2361,9 +2750,61 @@
 
       syncEditorVisibility();
       refreshEdImgPreview();
+      const delBtn = $('edDeleteBtn');
+      if (delBtn) delBtn.style.display = replaceIndex !== null ? 'inline-flex' : 'none';
       $('editorModal').classList.add('show');
     }
     function closeEditor() { $('editorModal').classList.remove('show'); }
+
+    if ($('edDeleteBtn')) {
+      $('edDeleteBtn').onclick = async () => {
+        if (editCtx.replaceIndex === null) return;
+        const idx = editCtx.replaceIndex;
+        closeEditor();
+        await deleteSlide(idx);
+      };
+    }
+
+    if ($('pvDelCurBtn')) {
+      $('pvDelCurBtn').onclick = () => {
+        if (!state || state.idx === undefined) return;
+        deleteSlide(state.idx);
+      };
+    }
+
+    async function insertBlankSlideAt(afterIndex) {
+      const nextNum = (state?.deckList?.length || 0) + 1;
+      const res = await api('/api/admin/deck-edit', 'POST', {
+        op: 'upsert',
+        afterIndex,
+        jumpToNew: true,
+        slideData: {
+          mode: 'SLIDE',
+          layout: 'BULLETS',
+          title: `新空白頁 #${nextNum}`,
+          subtitle: '點擊右側預覽文字即可直接修改，或按完整編輯',
+          body: '',
+        },
+      });
+      state = res.state;
+      render();
+    }
+
+    if ($('addBlankSlideBtn')) {
+      $('addBlankSlideBtn').onclick = () => insertBlankSlideAt(state?.idx ?? -1);
+    }
+
+    if ($('resetBlankDeckBtn')) {
+      $('resetBlankDeckBtn').onclick = async () => {
+        if (!confirm('確定要清空目前全部頁面，重新建立 1 張空白簡報頁嗎？')) return;
+        const res = await api('/api/admin/deck-edit', 'POST', {
+          op: 'resetBlank',
+          title: state?.config?.event_title || '未命名講座',
+        });
+        state = res.state;
+        render();
+      };
+    }
 
     let edBranchesData = [];
     function renderEdBranchesList() {
@@ -2502,8 +2943,12 @@
       render();
     }
     async function deleteSlide(index) {
-      if (!confirm('確定刪除此頁嗎？')) return;
-      const res = await api('/api/admin/deck-edit', 'POST', { op: 'delete', index });
+      const total = state?.deckList?.length || 0;
+      const msg = total <= 1
+        ? '這是目前唯一的一頁，確定要將它清空重置為空白頁嗎？'
+        : `確定要刪除第 ${index + 1} 頁嗎？`;
+      if (!confirm(msg)) return;
+      const res = await api('/api/admin/deck-edit', 'POST', { op: 'delete', index, allowResetLast: true });
       state = res.state;
       render();
     }
@@ -2600,6 +3045,12 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
 
       renderAdminBranchBar();
       renderDeckBuilder();
+      const delRoomBtn = $('deleteRoomBtn');
+      if (delRoomBtn) {
+        const curRoomMeta = roomsList.find(r => r.roomId === roomId);
+        const canDelRoom = authRole === 'master' && curRoomMeta && !curRoomMeta.isPreset;
+        delRoomBtn.style.display = canDelRoom ? 'inline-flex' : 'none';
+      }
 
       const msgs = state.allMessages || [];
       const spotId = state.stats?.spotlightId;
@@ -2627,8 +3078,14 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
     }
     setInterval(refresh, 2000);
 
-    // ---------- 樹枝分支跳頁 & 流程樹視圖 ----------
+    // ---------- 樹枝分支跳頁 & n8n 風格流程畫布 ----------
     let deckViewMode = localStorage.getItem('sdi_deck_view') || 'list';
+    let flowZoom = 1;
+    let flowExpanded = false;
+    let flowConnectMode = false;
+    let flowConnectSrcIdx = null;
+    let paletteAfterIdx = -1;
+
     function setDeckViewMode(m) {
       deckViewMode = m === 'tree' ? 'tree' : 'list';
       localStorage.setItem('sdi_deck_view', deckViewMode);
@@ -2636,10 +3093,378 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
       $('viewTreeBtn').className = deckViewMode === 'tree' ? 'sky xs' : 'ghost xs';
       $('deckList').style.display = deckViewMode === 'list' ? 'block' : 'none';
       $('deckTreeView').style.display = deckViewMode === 'tree' ? 'block' : 'none';
+      if (deckViewMode !== 'tree' && flowExpanded) {
+        flowExpanded = false;
+        applyFlowExpand();
+      }
       if (state) renderDeckBuilder();
     }
     $('viewListBtn').onclick = () => setDeckViewMode('list');
     $('viewTreeBtn').onclick = () => setDeckViewMode('tree');
+
+    function applyFlowExpand() {
+      const grid = $('mainGrid');
+      if (flowExpanded) {
+        pvExpanded = false;
+        grid.className = 'grid flow-expanded';
+        $('flowExpandBtn').textContent = '⤡ 收回側欄';
+        $('flowExpandBtn').className = 'warn xs';
+      } else {
+        grid.className = pvExpanded ? 'grid pv-expanded' : 'grid';
+        $('flowExpandBtn').textContent = '⤢ 全寬畫布';
+        $('flowExpandBtn').className = 'sky xs';
+        setTimeout(() => { resizePreviewFrames(); syncPreviewFrames(); }, 30);
+      }
+    }
+
+    $('flowExpandBtn').onclick = () => { flowExpanded = !flowExpanded; applyFlowExpand(); };
+    $('flowAddBlankBtn').onclick = () => insertBlankSlideAt((state?.deckList?.length || 1) - 1);
+    $('flowZoomInBtn').onclick = () => { flowZoom = Math.min(1.4, Math.round((flowZoom + 0.1) * 10) / 10); updateFlowZoom(); };
+    $('flowZoomOutBtn').onclick = () => { flowZoom = Math.max(0.55, Math.round((flowZoom - 0.1) * 10) / 10); updateFlowZoom(); };
+    $('flowZoomResetBtn').onclick = () => { flowZoom = 1; updateFlowZoom(); $('n8nViewport').scrollTo({ left: 0, top: 0, behavior: 'smooth' }); };
+
+    function updateFlowZoom() {
+      const st = $('n8nStage');
+      if (st) st.style.transform = `scale(${flowZoom})`;
+      $('flowZoomVal').textContent = `${Math.round(flowZoom * 100)}%`;
+    }
+
+    function setFlowConnectMode(active, srcIdx = null) {
+      flowConnectMode = active;
+      flowConnectSrcIdx = srcIdx;
+      const banner = $('n8nConnectBanner');
+      const btn = $('flowConnectBtn');
+      if (!active) {
+        banner.classList.remove('show');
+        btn.className = 'ghost xs';
+        btn.textContent = '🔗 連線分支';
+      } else {
+        banner.classList.add('show');
+        btn.className = 'warn xs';
+        btn.textContent = '🔗 連線中...';
+        if (srcIdx === null) {
+          $('n8nConnectText').textContent = '🔗 連線模式：請點選「起點」頁面節點';
+        } else {
+          const src = state?.deckList?.[srcIdx];
+          $('n8nConnectText').textContent = `🔗 已選起點 #${src?.order || (srcIdx + 1)}「${(src?.title || '').slice(0, 14)}」→ 請點選「目標」頁面節點建立分支`;
+        }
+      }
+      if (state && deckViewMode === 'tree') renderN8nFlowCanvas();
+    }
+    $('flowConnectBtn').onclick = () => setFlowConnectMode(!flowConnectMode, null);
+    $('n8nConnectCancelBtn').onclick = () => setFlowConnectMode(false, null);
+
+    async function completeBranchConnect(srcIdx, targetIdx) {
+      const list = state?.deckList || [];
+      const src = list[srcIdx];
+      const tgt = list[targetIdx];
+      if (!src || !tgt || srcIdx === targetIdx) {
+        setFlowConnectMode(false, null);
+        return;
+      }
+      const defaultLbl = `前往 #${tgt.order}`;
+      const label = prompt(`建立分支：#${src.order} ➔ #${tgt.order}「${tgt.title}」\n請輸入分支按鈕名稱（留空則用「${defaultLbl}」）：`, defaultLbl);
+      if (label === null) {
+        setFlowConnectMode(false, null);
+        return;
+      }
+      const curBranches = Array.isArray(src.branches) ? src.branches.map(b => ({ ...b })) : [];
+      curBranches.push({
+        optKey: '',
+        label: label.trim() || defaultLbl,
+        targetOrder: Number(tgt.order),
+      });
+      const res = await api('/api/admin/deck-edit', 'POST', {
+        op: 'setBranches',
+        index: srcIdx,
+        branches: curBranches,
+      });
+      state = res.state;
+      setFlowConnectMode(false, null);
+      render();
+    }
+
+    async function removeBranchEdge(srcIdx, branchIdx) {
+      const list = state?.deckList || [];
+      const src = list[srcIdx];
+      if (!src) return;
+      const nextBranches = (src.branches || []).filter((_, i) => i !== branchIdx);
+      const res = await api('/api/admin/deck-edit', 'POST', {
+        op: 'setBranches',
+        index: srcIdx,
+        branches: nextBranches,
+      });
+      state = res.state;
+      render();
+    }
+
+    function openNodePalette(afterIndex, ev) {
+      if (ev) ev.stopPropagation();
+      paletteAfterIdx = afterIndex;
+      const pal = $('n8nPalette');
+      const label = afterIndex < 0 ? '在開頭插入節點' : `在第 #${afterIndex + 1} 頁後方插入節點`;
+      $('n8nPaletteTitle').textContent = `➕ ${label}`;
+      pal.classList.add('show');
+      if (ev && ev.clientX) {
+        const left = Math.min(window.innerWidth - 300, Math.max(12, ev.clientX + 10));
+        const top = Math.min(window.innerHeight - 340, Math.max(12, ev.clientY - 40));
+        pal.style.left = `${left}px`;
+        pal.style.top = `${top}px`;
+      } else {
+        pal.style.left = '50%';
+        pal.style.top = '120px';
+      }
+    }
+    function closeNodePalette() { $('n8nPalette').classList.remove('show'); }
+    async function paletteAddBlank() {
+      closeNodePalette();
+      await insertBlankSlideAt(paletteAfterIdx);
+    }
+    function paletteAddPreset(mode, layout) {
+      closeNodePalette();
+      openEditor({ afterIndex: paletteAfterIdx, presetMode: mode, presetLayout: layout || 'BULLETS' });
+    }
+    document.addEventListener('click', (e) => {
+      const pal = $('n8nPalette');
+      if (pal && pal.classList.contains('show') && !pal.contains(e.target) && !e.target.closest('.n8n-add-btn') && !e.target.closest('.n8n-ghost-add')) {
+        closeNodePalette();
+      }
+    });
+
+    // Canvas drag-to-pan
+    (() => {
+      let panning = false, startX = 0, startY = 0, sl = 0, st = 0;
+      const vp = $('n8nViewport');
+      if (!vp) return;
+      vp.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.n8n-node') || e.target.closest('.n8n-ghost-add') || e.target.closest('.n8n-edge-label')) return;
+        panning = true;
+        vp.classList.add('panning');
+        startX = e.clientX; startY = e.clientY;
+        sl = vp.scrollLeft; st = vp.scrollTop;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!panning) return;
+        vp.scrollLeft = sl - (e.clientX - startX);
+        vp.scrollTop = st - (e.clientY - startY);
+      });
+      window.addEventListener('mouseup', () => {
+        if (!panning) return;
+        panning = false;
+        vp.classList.remove('panning');
+      });
+    })();
+
+    function getNodeVisualMeta(item) {
+      if (item.mode === 'BUBBLE') return { icon: '🫧', label: '氣泡投票', color: '#f59e0b' };
+      if (item.mode === 'SPECTRUM') return { icon: '⚖️', label: '天秤光譜', color: '#10b981' };
+      if (item.mode === 'MYTH') return { icon: '⚡', label: '迷思競賽', color: '#ef4444' };
+      if (item.mode === 'QUADRANT') return { icon: '🎯', label: '四象限', color: '#8b5cf6' };
+      if (item.mode === 'TREE') return { icon: '🌳', label: '願景之樹', color: '#22c55e' };
+      if (item.mode === 'DANMAKU') return { icon: '💬', label: '即時彈幕', color: '#ec4899' };
+      const layoutMap = {
+        COVER: { icon: '🎬', label: '封面', color: '#6366f1' },
+        QUOTE: { icon: '❝', label: '金句', color: '#818cf8' },
+        BULLETS: { icon: '📋', label: '條列', color: '#3b82f6' },
+        SPLIT: { icon: '⚖️', label: '雙欄', color: '#0ea5e9' },
+        MEDIA: { icon: '🖼', label: '圖片', color: '#14b8a6' },
+        DIAGRAM: { icon: '📐', label: '圖解', color: '#6366f1' },
+        CHART: { icon: '📊', label: '圖表', color: '#06b6d4' },
+        CARDS: { icon: '🗂', label: '圖卡', color: '#3b82f6' },
+        LINKS: { icon: '🔗', label: '網址', color: '#0ea5e9' },
+        HANDOFF: { icon: '🚀', label: '外部簡報', color: '#f97316' },
+        VIDEO: { icon: '▶️', label: '影片', color: '#ef4444' },
+        EMBED: { icon: '🌐', label: '內嵌網頁', color: '#14b8a6' },
+        GALLERY: { icon: '🎞', label: '相簿輪播', color: '#a855f7' },
+      };
+      return layoutMap[item.layout] || { icon: '📄', label: item.layout || '簡報', color: '#6366f1' };
+    }
+
+    function handleFlowNodeClick(idx) {
+      if (flowConnectMode) {
+        if (flowConnectSrcIdx === null) {
+          setFlowConnectMode(true, idx);
+        } else {
+          completeBranchConnect(flowConnectSrcIdx, idx);
+        }
+        return;
+      }
+      ctrl('goto', { index: idx });
+    }
+
+    function renderN8nFlowCanvas() {
+      const stage = $('n8nStage');
+      if (!stage) return;
+      const list = state?.deckList || [];
+      const NODE_W = 216, NODE_H = 116, COL_GAP = 86, ROW_GAP = 56, PAD_X = 36, PAD_Y = 64;
+
+      // Compute clean n8n-style coordinates:
+      // Default spine flows left->right; if a node has >=2 forward branches to distinct targets, fan those targets into parallel lanes!
+      const pos = new Array(list.length);
+      const laneByIdx = new Map();
+      const colByIdx = new Map();
+      let curCol = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (!colByIdx.has(i)) {
+          colByIdx.set(i, curCol);
+          laneByIdx.set(i, 0);
+          curCol++;
+        } else {
+          curCol = Math.max(curCol, colByIdx.get(i) + 1);
+        }
+        const brs = list[i].branches || [];
+        if (brs.length >= 2) {
+          const forwardTargets = [];
+          for (const b of brs) {
+            const tIdx = list.findIndex(s => Number(s.order) === Number(b.targetOrder));
+            if (tIdx > i && !forwardTargets.includes(tIdx) && !colByIdx.has(tIdx)) {
+              forwardTargets.push(tIdx);
+            }
+          }
+          if (forwardTargets.length >= 2) {
+            const branchCol = colByIdx.get(i) + 1;
+            forwardTargets.forEach((tIdx, lane) => {
+              colByIdx.set(tIdx, branchCol);
+              laneByIdx.set(tIdx, lane);
+            });
+            curCol = Math.max(curCol, branchCol + 1);
+          }
+        }
+      }
+
+      let maxX = 0, maxY = 0;
+      for (let i = 0; i < list.length; i++) {
+        const c = colByIdx.get(i) || 0;
+        const r = laneByIdx.get(i) || 0;
+        const x = PAD_X + c * (NODE_W + COL_GAP);
+        const y = PAD_Y + r * (NODE_H + ROW_GAP);
+        pos[i] = { x, y, col: c, row: r };
+        maxX = Math.max(maxX, x + NODE_W);
+        maxY = Math.max(maxY, y + NODE_H);
+      }
+
+      const ghostX = list.length ? pos[list.length - 1].x + NODE_W + COL_GAP : PAD_X;
+      const ghostY = list.length ? pos[list.length - 1].y + 4 : PAD_Y;
+      const canvasW = Math.max(760, ghostX + 220);
+      const canvasH = Math.max(440, maxY + 120);
+
+      stage.style.width = `${canvasW}px`;
+      stage.style.height = `${canvasH}px`;
+
+      // Build SVG edges
+      const svgPaths = [];
+      const edgeLabels = [];
+
+      // Sequential edges (i -> i+1) unless already covered by a branch from i to i+1
+      for (let i = 0; i < list.length - 1; i++) {
+        const nextOrder = Number(list[i + 1].order);
+        const hasExplicitToNext = (list[i].branches || []).some(b => Number(b.targetOrder) === nextOrder);
+        if (hasExplicitToNext) continue;
+        const a = pos[i], b = pos[i + 1];
+        const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2;
+        const x2 = b.x, y2 = b.y + NODE_H / 2;
+        const dx = Math.max(44, Math.abs(x2 - x1) * 0.45);
+        const d = x2 >= x1
+          ? `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`
+          : `M ${x1} ${y1} C ${x1 + 60} ${y1 + 90}, ${x2 - 60} ${y2 + 90}, ${x2} ${y2}`;
+        svgPaths.push(`<path class="n8n-edge-seq" d="${d}" marker-end="url(#n8nArrowSeq)"></path>`);
+      }
+
+      // Branch edges (dashed glowing bezier + pill label with remove button)
+      for (let i = 0; i < list.length; i++) {
+        const brs = list[i].branches || [];
+        brs.forEach((br, bIdx) => {
+          const tIdx = list.findIndex(s => Number(s.order) === Number(br.targetOrder));
+          if (tIdx < 0) return;
+          const a = pos[i], b = pos[tIdx];
+          const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2 + (bIdx - (brs.length - 1) / 2) * 14;
+          const x2 = b.x, y2 = b.y + NODE_H / 2;
+          let d, lx, ly;
+          if (x2 > x1 + 10) {
+            const dx = Math.max(55, (x2 - x1) * 0.48);
+            const arch = Math.abs(a.col - b.col) > 1 && a.row === b.row ? -52 - bIdx * 18 : 0;
+            d = `M ${x1} ${y1} C ${x1 + dx} ${y1 + arch}, ${x2 - dx} ${y2 + arch}, ${x2} ${y2}`;
+            lx = (x1 + x2) / 2;
+            ly = (y1 + y2) / 2 + arch * 0.72;
+          } else {
+            // Backward loop or same-column branch: arch smoothly above
+            const topY = Math.min(y1, y2) - 72 - bIdx * 20;
+            d = `M ${x1} ${y1} C ${x1 + 60} ${topY}, ${x2 - 60} ${topY}, ${x2} ${y2}`;
+            lx = (x1 + x2) / 2;
+            ly = topY + 10;
+          }
+          svgPaths.push(`<path class="n8n-edge-branch" d="${d}" marker-end="url(#n8nArrowBr)"></path>`);
+          edgeLabels.push(`
+            <div class="n8n-edge-label" style="left:${Math.round(lx)}px;top:${Math.round(ly)}px" title="點 ✕ 移除此分支連線">
+              <span>${esc(br.label || ('#' + br.targetOrder))}</span>
+              <button type="button" onclick="event.stopPropagation();removeBranchEdge(${i},${bIdx})">✕</button>
+            </div>`);
+        });
+      }
+
+      const nodesHtml = list.map((item, idx) => {
+        const p = pos[idx];
+        const meta = getNodeVisualMeta(item);
+        const isActive = item.index === state.idx;
+        const isSrc = flowConnectMode && flowConnectSrcIdx === idx;
+        const isTgt = flowConnectMode && flowConnectSrcIdx !== null && flowConnectSrcIdx !== idx;
+        const detail = item.mode === 'SLIDE'
+          ? (item.bulletsCount ? `${item.bulletsCount} 點條列` : (item.mediaUrl ? '含圖片' : '簡報頁'))
+          : `${item.options?.length || 0} 個選項`;
+        return `
+          <div class="n8n-node ${isActive ? 'active' : ''} ${isSrc ? 'connect-src' : ''} ${isTgt ? 'connect-target' : ''}"
+            style="left:${p.x}px;top:${p.y}px"
+            onclick="handleFlowNodeClick(${idx})"
+            ondblclick="event.stopPropagation();openEditor({replaceIndex:${idx}})">
+            <div class="n8n-node-bar" style="background:${meta.color}"></div>
+            <div class="n8n-port in"></div>
+            <div class="n8n-port out"></div>
+            <button type="button" class="n8n-add-btn" title="在此節點後方插入新頁面或互動題" onclick="openNodePalette(${idx}, event)">＋</button>
+            <div class="n8n-node-head">
+              <div class="n8n-node-badge">
+                <span class="tag" style="margin:0;padding:1px 6px">#${item.order}</span>
+                <span>${meta.icon} ${esc(meta.label)}</span>
+              </div>
+              <div class="n8n-node-actions">
+                <button type="button" title="編輯內容" onclick="event.stopPropagation();openEditor({replaceIndex:${idx}})">✏️</button>
+                <button type="button" title="從此頁拉出分支連線" onclick="event.stopPropagation();setFlowConnectMode(true,${idx})">🔗</button>
+                <button type="button" class="del" title="刪除此頁" onclick="event.stopPropagation();deleteSlide(${idx})">🗑</button>
+              </div>
+            </div>
+            <div class="n8n-node-body">
+              <div class="n8n-node-title">${esc(item.title || '未命名頁面')}</div>
+              <div class="n8n-node-meta">
+                <span>${detail}${item.branches?.length ? ` · 🌿${item.branches.length}` : ''}</span>
+                ${isActive ? '<span style="color:#38bdf8;font-weight:800">● LIVE</span>' : ''}
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+      const ghostHtml = `
+        <button type="button" class="n8n-ghost-add" style="left:${ghostX}px;top:${ghostY}px" onclick="openNodePalette(${list.length - 1}, event)">
+          <span style="font-size:24px;line-height:1">＋</span>
+          <span>新增下一頁</span>
+        </button>`;
+
+      stage.innerHTML = `
+        <svg class="n8n-svg" width="${canvasW}" height="${canvasH}">
+          <defs>
+            <marker id="n8nArrowSeq" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"></path>
+            </marker>
+            <marker id="n8nArrowBr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"></path>
+            </marker>
+          </defs>
+          ${svgPaths.join('')}
+        </svg>
+        ${edgeLabels.join('')}
+        ${nodesHtml}
+        ${ghostHtml}
+      `;
+      updateFlowZoom();
+    }
 
     function jumpToOrder(targetOrder) {
       const list = state?.deckList || [];
@@ -2709,37 +3534,14 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
           ${item.mode === 'SLIDE' ? `<button class="ghost xs" title="一鍵上傳此頁插圖" onclick="quickUploadSlideImg(${idx})">🖼</button>` : ''}
           <button class="ghost xs" title="編輯內容與分支" onclick="openEditor({replaceIndex:${idx}})">✏️</button>
           <button class="sky xs" title="在此頁後方插入互動題" onclick="openEditor({afterIndex:${idx},presetMode:'BUBBLE'})">➕題</button>
-          <button class="ghost xs" title="刪除" onclick="deleteSlide(${idx})" ${list.length <= 1 ? 'disabled' : ''}>🗑</button>
+          <button class="ghost xs" title="刪除此頁" onclick="deleteSlide(${idx})">🗑</button>
         </div>
       </div>
     `).join('');
       } else {
         $('deckList').style.display = 'none';
         $('deckTreeView').style.display = 'block';
-        $('deckTreeView').innerHTML = list.map((item, idx) => {
-          const brs = item.branches || [];
-          return `
-        <div class="tree-node ${item.index === state.idx ? 'active' : ''}">
-          <div class="row" style="justify-content:space-between;gap:8px">
-            <div class="q-main" onclick="ctrl('goto',{index:${item.index}})">
-              <span class="tag">#${item.order}</span>
-              <span class="tag">${esc(item.mode)}${item.layout ? '/' + esc(item.layout) : ''}</span>
-              <span class="q-title">${esc(item.title)}</span>
-            </div>
-            <button type="button" class="ghost xs" onclick="openEditor({replaceIndex:${idx}})">🌳 設定分支</button>
-          </div>
-          ${brs.length ? `
-            <div class="tree-branches">
-              ${brs.map(b => {
-                const target = list.find(s => Number(s.order) === Number(b.targetOrder));
-                return `<div class="tree-edge" onclick="jumpToOrder(${Number(b.targetOrder)})">
-                  <span>↳ <strong>${esc(b.label || '分支')}</strong>${b.optKey ? ` <span class="muted">(${esc(b.optKey)})</span>` : ''}</span>
-                  <span class="tag ok">➔ #${b.targetOrder} ${target ? esc(target.title.slice(0, 14)) : '未知頁面'}</span>
-                </div>`;
-              }).join('')}
-            </div>` : ''}
-        </div>`;
-        }).join('');
+        renderN8nFlowCanvas();
       }
     }
     setDeckViewMode(deckViewMode);
