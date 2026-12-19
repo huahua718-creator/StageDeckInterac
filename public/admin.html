@@ -900,6 +900,7 @@
         </div>
         <div class="row">
           <button id="openAccessBtn" class="warn" style="display:none">👑 講題權限管理</button>
+          <button id="openAgentModalBtn" class="sky" data-agent-action="open-agent-modal" title="產生單房 AI Agent Token、MCP 設定或貼上 AI 產出的 JSON">🤖 AI 串接</button>
           <button id="settingsToggleBtn" class="primary">⚙️ 匯入與設定</button>
           <a id="stageLink" href="/" target="_blank"><button class="sky">🖥 大螢幕 (/)</button></a>
           <a id="pcLink" href="/pc" target="_blank"><button class="ghost">💻 筆電 (/pc)</button></a>
@@ -1102,6 +1103,7 @@
                     <div class="row" style="gap:6px">
                       <button type="button" id="flowAddBlankBtn" class="ok xs">📄 +空白頁</button>
                       <button type="button" id="flowConnectBtn" class="ghost xs" title="點選起點節點再點目標節點，建立條件跳頁連線">🔗 連線分支</button>
+                      <button type="button" id="undoDeckBtn" class="ghost xs" data-agent-action="undo-deck" disabled title="還原上一次簡報變更（防 AI 或手動誤刪）">↩ 還原</button>
                       <button type="button" id="flowExpandBtn" class="sky xs" title="展開為全寬流程畫布">⤢ 全寬畫布</button>
                     </div>
                     <div class="row" style="gap:6px">
@@ -1194,6 +1196,71 @@
     </div>
   </div>
   </div>
+  </div>
+
+  <!-- 內建非阻塞確認 / 輸入對話框（取代原生 confirm/prompt，相容 Browser Agent） -->
+  <div id="uiDialogModal" class="modal-bg" style="z-index:200">
+    <div class="modal-card" style="max-width:460px;padding:18px">
+      <h3 id="uiDialogTitle" style="margin:0 0 10px;font-size:16px">確認操作</h3>
+      <p id="uiDialogMsg" style="margin:0 0 12px;color:#cbd5e1;font-size:14px;line-height:1.5;white-space:pre-wrap"></p>
+      <input id="uiDialogInput" type="text" style="display:none;width:100%;margin-bottom:14px">
+      <div class="row" style="justify-content:flex-end;gap:8px">
+        <button type="button" id="uiDialogCancelBtn" class="ghost">取消</button>
+        <button type="button" id="uiDialogOkBtn" class="primary">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Agent 串接與安全授權 Modal -->
+  <div id="agentModal" class="modal-bg" onclick="if(event.target===this)$('agentModal').classList.remove('show')">
+    <div class="modal-card" style="max-width:780px;width:95vw;max-height:90vh;overflow-y:auto">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <div>
+          <h3 style="margin:0">🤖 讓 AI Agent 安全操作此講題</h3>
+          <div class="muted" style="font-size:12px;margin-top:2px">僅授權單一房間 <code id="agRoomBadge">main</code>，並自動保留還原快照，放心讓 AI 幫您做簡報與互動題！</div>
+        </div>
+        <button type="button" onclick="$('agentModal').classList.remove('show')" class="ghost xs">關閉</button>
+      </div>
+
+      <div class="card" style="background:#0c1426;margin-bottom:12px">
+        <div style="font-weight:800;font-size:13px;margin-bottom:8px">1️⃣ 產生單房限時 Agent Token（不會暴露管理員密碼、不可跨房）</div>
+        <div class="row" style="gap:8px;margin-bottom:8px">
+          <input id="agTokLabel" type="text" value="我的 AI 助手" placeholder="備註（例：Claude / Antigravity）" style="flex:1;min-width:160px;font-size:13px">
+          <select id="agTokTtl" style="max-width:130px;font-size:13px">
+            <option value="6">效期 6 小時</option>
+            <option value="24" selected>效期 24 小時</option>
+            <option value="168">效期 7 天</option>
+          </select>
+          <button type="button" id="agCreateTokBtn" class="ok xs" data-agent-action="create-agent-token">🔑 產生專屬 Token</button>
+        </div>
+        <div id="agTokList" style="display:flex;flex-direction:column;gap:6px;font-size:12px"></div>
+      </div>
+
+      <div class="card" style="background:#0c1426;margin-bottom:12px">
+        <div style="font-weight:800;font-size:13px;margin-bottom:8px">2️⃣ 一鍵複製給您的 AI Agent（三種串接方式任選）</div>
+        <div class="row" style="gap:8px;margin-bottom:8px">
+          <button type="button" id="agCopyPromptBtn" class="primary xs">📋 複製 AI 任務指令包（含 API / JSON 規則）</button>
+          <button type="button" id="agCopyMcpBtn" class="sky xs">🔌 複製遠端 MCP 設定 (/api/mcp)</button>
+          <a href="/llms.txt" target="_blank"><button type="button" class="ghost xs">📖 查看 /llms.txt</button></a>
+          <a href="/api/agent/schema" target="_blank"><button type="button" class="ghost xs">🧩 查看 Schema JSON</button></a>
+        </div>
+        <textarea id="agSnippetBox" rows="6" readonly style="font-family:monospace;font-size:12px;background:#070c18"></textarea>
+        <div id="agCopyMsg" class="muted" style="font-size:12px;margin-top:4px"></div>
+      </div>
+
+      <div class="card" style="background:#0c1426;margin-bottom:0">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px">3️⃣ 免串 API 也能用：直接貼上 AI 產出的 JSON 一鍵匯入</div>
+        <div class="muted" style="font-size:12px;margin-bottom:8px">支援 <code>{"config":{...},"slides":[...]}</code> 或直接貼上 <code>slides</code> 陣列 <code>[...]</code>，可先按「預檢驗證」檢查有無漏填欄位。</div>
+        <textarea id="agJsonInput" rows="6" placeholder='貼上 AI 產出的 JSON（例如 {"slides":[{"mode":"SLIDE","layout":"COVER","title":"..."}]}）' style="font-family:monospace;font-size:12px"></textarea>
+        <div class="row" style="justify-content:space-between;margin-top:8px">
+          <div class="row" style="gap:6px">
+            <button type="button" id="agDryRunBtn" class="ghost xs">🔍 預檢驗證 (Dry Run)</button>
+            <button type="button" id="agApplyJsonBtn" class="ok xs" data-agent-action="apply-agent-json">🚀 確認套用到此房間</button>
+          </div>
+          <span id="agJsonMsg" class="muted" style="font-size:12px"></span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- 預覽直接編輯小視窗 Modal -->
@@ -1926,12 +1993,54 @@
     };
     $('newRoomInput').onkeydown = e => { if (e.key === 'Enter') $('switchNewRoomBtn').click(); };
 
+    function uiConfirm(msg, title = '確認操作') {
+      return new Promise((resolve) => {
+        $('uiDialogTitle').textContent = title;
+        $('uiDialogMsg').textContent = msg;
+        $('uiDialogInput').style.display = 'none';
+        $('uiDialogModal').classList.add('show');
+        const finish = (val) => {
+          $('uiDialogModal').classList.remove('show');
+          $('uiDialogOkBtn').onclick = null;
+          $('uiDialogCancelBtn').onclick = null;
+          resolve(val);
+        };
+        $('uiDialogOkBtn').onclick = () => finish(true);
+        $('uiDialogCancelBtn').onclick = () => finish(false);
+      });
+    }
+
+    function uiPrompt(msg, defaultVal = '', title = '請輸入內容') {
+      return new Promise((resolve) => {
+        $('uiDialogTitle').textContent = title;
+        $('uiDialogMsg').textContent = msg;
+        const inp = $('uiDialogInput');
+        inp.style.display = 'block';
+        inp.value = defaultVal || '';
+        $('uiDialogModal').classList.add('show');
+        setTimeout(() => { inp.focus(); inp.select(); }, 30);
+        const finish = (val) => {
+          $('uiDialogModal').classList.remove('show');
+          $('uiDialogOkBtn').onclick = null;
+          $('uiDialogCancelBtn').onclick = null;
+          inp.onkeydown = null;
+          resolve(val);
+        };
+        $('uiDialogOkBtn').onclick = () => finish(inp.value);
+        $('uiDialogCancelBtn').onclick = () => finish(null);
+        inp.onkeydown = (e) => {
+          if (e.key === 'Enter') finish(inp.value);
+          else if (e.key === 'Escape') finish(null);
+        };
+      });
+    }
+
     $('newBlankRoomBtn').onclick = async () => {
       let target = $('newRoomInput').value.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       if (!target) {
         const d = new Date();
         const defName = `talk-${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-        const input = prompt('請輸入新空白講題的房間代碼（限英數字、-、_）：', defName);
+        const input = await uiPrompt('請輸入新空白講題的房間代碼（限英數字、-、_）：', defName, '📄 建立空白講題');
         if (!input) return;
         target = input.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
         if (!target) return;
@@ -1946,7 +2055,7 @@
 
     $('deleteRoomBtn').onclick = async () => {
       if (authRole !== 'master') return;
-      if (!confirm(`確定要刪除整個自建房間「${roomId}」嗎？（此動作無法復原）`)) return;
+      if (!(await uiConfirm(`確定要刪除整個自建房間「${roomId}」嗎？（此動作無法復原）`, '🗑 刪除房間'))) return;
       try {
         const deleting = roomId;
         const res = await api('/api/admin/room-delete', 'POST', { targetRoomId: deleting });
@@ -2911,7 +3020,7 @@
 
     if ($('resetBlankDeckBtn')) {
       $('resetBlankDeckBtn').onclick = async () => {
-        if (!confirm('確定要清空目前全部頁面，重新建立 1 張空白簡報頁嗎？')) return;
+        if (!(await uiConfirm('確定要清空目前全部頁面，重新建立 1 張空白簡報頁嗎？（事後可按「↩ 還原」救回）', '🧹 清空重來'))) return;
         const res = await api('/api/admin/deck-edit', 'POST', {
           op: 'resetBlank',
           title: state?.config?.event_title || '未命名講座',
@@ -3061,8 +3170,8 @@
       const total = state?.deckList?.length || 0;
       const msg = total <= 1
         ? '這是目前唯一的一頁，確定要將它清空重置為空白頁嗎？'
-        : `確定要刪除第 ${index + 1} 頁嗎？`;
-      if (!confirm(msg)) return;
+        : `確定要刪除第 ${index + 1} 頁嗎？（事後可按「↩ 還原」救回）`;
+      if (!(await uiConfirm(msg, '🗑 刪除頁面'))) return;
       const res = await api('/api/admin/deck-edit', 'POST', { op: 'delete', index, allowResetLast: true });
       state = res.state;
       render();
@@ -3166,6 +3275,12 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
         const canDelRoom = authRole === 'master' && curRoomMeta && !curRoomMeta.isPreset;
         delRoomBtn.style.display = canDelRoom ? 'inline-flex' : 'none';
       }
+      const undoBtn = $('undoDeckBtn');
+      if (undoBtn) {
+        const hc = Number(state?.historyCount || 0);
+        undoBtn.disabled = hc <= 0;
+        undoBtn.textContent = hc > 0 ? `↩ 還原 (${hc})` : '↩ 還原';
+      }
 
       const msgs = state.allMessages || [];
       const spotId = state.stats?.spotlightId;
@@ -3217,6 +3332,162 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
 
     $('flowExpandBtn').onclick = () => { flowExpanded = !flowExpanded; applyFlowExpand(); };
     $('flowAddBlankBtn').onclick = () => insertBlankSlideAt((state?.deckList?.length || 1) - 1);
+    $('undoDeckBtn').onclick = async () => {
+      try {
+        const res = await api('/api/admin/deck-rollback', 'POST', {});
+        state = res.state;
+        render();
+      } catch (e) {
+        alert('還原失敗：' + e.message);
+      }
+    };
+
+    // ---------- AI Agent 串接、Token 管理、MCP 設定與 JSON 匯入 ----------
+    let agentTokensCache = [];
+    function getActiveAgentTokenStr() {
+      return agentTokensCache[0]?.token || '<請先點上方「產生專屬 Token」>';
+    }
+    function buildAgentPromptSnippet() {
+      const tok = getActiveAgentTokenStr();
+      const base = location.origin;
+      return `請先閱讀操作規格：${base}/llms.txt （或 Schema：${base}/api/agent/schema）
+目標系統：StageDeckInteract（房間代碼：${roomId}）
+授權方式：Header 請帶 Authorization: Bearer ${tok}
+操作 API：
+- 讀取現況：GET ${base}/api/admin/state?room=${encodeURIComponent(roomId)}
+- 乾跑驗證：POST ${base}/api/admin/deck-edit?room=${encodeURIComponent(roomId)}（body 加 "dryRun": true）
+- 批量寫入：POST ${base}/api/admin/deck-edit?room=${encodeURIComponent(roomId)}（op: "batchSlides", slides: [...]）
+- 遠端 MCP：POST ${base}/api/mcp（可用 get_deck / validate_deck / replace_deck / upsert_slide / set_branches / rollback_deck）
+如果無法發送 HTTP 請求，請直接輸出標準 JSON 格式 {"config":{...},"slides":[...]}，讓我貼回後台匯入。`;
+    }
+    function buildMcpConfigSnippet() {
+      const tok = getActiveAgentTokenStr();
+      return JSON.stringify({
+        mcpServers: {
+          [`stagedeck-${roomId}`]: {
+            url: `${location.origin}/api/mcp?room=${encodeURIComponent(roomId)}`,
+            headers: {
+              Authorization: `Bearer ${tok}`,
+            },
+          },
+        },
+      }, null, 2);
+    }
+    function renderAgentTokensList() {
+      const box = $('agTokList');
+      if (!box) return;
+      if (!agentTokensCache.length) {
+        box.innerHTML = '<div class="muted">尚未產生此房間的 AI Agent Token。點擊上方「🔑 產生專屬 Token」即可建立單房限時金鑰。</div>';
+      } else {
+        box.innerHTML = agentTokensCache.map((t) => {
+          const exp = new Date(t.expiresAt).toLocaleString();
+          return `<div class="row" style="justify-content:space-between;background:#091022;border:1px solid #24334f;border-radius:8px;padding:6px 10px">
+            <div style="min-width:0;flex:1">
+              <strong>${esc(t.label)}</strong> · <code style="color:#38bdf8">${esc(t.token)}</code>
+              <span class="muted">（到期：${esc(exp)}）</span>
+            </div>
+            <div class="row" style="gap:6px">
+              <button type="button" class="ghost xs" onclick="navigator.clipboard?.writeText('${esc(t.token)}');$('agCopyMsg').textContent='✓ 已複製 Token'">📋 複製</button>
+              <button type="button" class="bad xs" onclick="revokeAgentTok('${esc(t.token)}')">🗑 撤銷</button>
+            </div>
+          </div>`;
+        }).join('');
+      }
+      $('agSnippetBox').value = buildAgentPromptSnippet();
+    }
+    async function refreshAgentTokens() {
+      try {
+        const res = await api('/api/admin/agent-token');
+        agentTokensCache = res.tokens || [];
+      } catch {
+        agentTokensCache = [];
+      }
+      renderAgentTokensList();
+    }
+    async function revokeAgentTok(token) {
+      try {
+        const res = await api('/api/admin/agent-token', 'POST', { op: 'revoke', token });
+        agentTokensCache = res.tokens || [];
+        renderAgentTokensList();
+      } catch (e) {
+        $('agCopyMsg').textContent = '✕ 撤銷失敗：' + e.message;
+      }
+    }
+    $('openAgentModalBtn').onclick = async () => {
+      $('agRoomBadge').textContent = roomId;
+      $('agCopyMsg').textContent = '';
+      $('agJsonMsg').textContent = '';
+      $('agentModal').classList.add('show');
+      await refreshAgentTokens();
+    };
+    $('agCreateTokBtn').onclick = async () => {
+      try {
+        const res = await api('/api/admin/agent-token', 'POST', {
+          op: 'create',
+          label: $('agTokLabel').value.trim() || 'AI Agent',
+          ttlHours: Number($('agTokTtl').value) || 24,
+        });
+        agentTokensCache = res.tokens || [];
+        renderAgentTokensList();
+        $('agCopyMsg').textContent = '✓ 已產生專屬單房 Agent Token！';
+      } catch (e) {
+        $('agCopyMsg').textContent = '✕ 產生失敗：' + e.message;
+      }
+    };
+    $('agCopyPromptBtn').onclick = () => {
+      const txt = buildAgentPromptSnippet();
+      $('agSnippetBox').value = txt;
+      navigator.clipboard?.writeText(txt);
+      $('agCopyMsg').textContent = '✓ 已複製「AI 任務指令包」，直接貼給 ChatGPT / Gemini / 任意 Agent 即可！';
+    };
+    $('agCopyMcpBtn').onclick = () => {
+      const txt = buildMcpConfigSnippet();
+      $('agSnippetBox').value = txt;
+      navigator.clipboard?.writeText(txt);
+      $('agCopyMsg').textContent = '✓ 已複製「遠端 MCP 設定 JSON」，貼到支援遠端 MCP 的 AI 客戶端即可！';
+    };
+    function parseAgentJsonInput() {
+      const raw = $('agJsonInput').value.trim();
+      if (!raw) throw new Error('請先貼上 JSON 內容');
+      const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+      const parsed = JSON.parse(cleaned);
+      if (Array.isArray(parsed)) return { slides: parsed, config: null };
+      if (Array.isArray(parsed.slides)) return { slides: parsed.slides, config: parsed.config || null };
+      if (Array.isArray(parsed.deck)) return { slides: parsed.deck, config: parsed.config || null };
+      throw new Error('JSON 需為 slides 陣列，或包含 slides / deck 欄位的物件');
+    }
+    $('agDryRunBtn').onclick = async () => {
+      try {
+        const { slides } = parseAgentJsonInput();
+        const res = await api('/api/admin/deck-edit', 'POST', { op: 'batchSlides', slides, dryRun: true });
+        const v = res.validation || {};
+        const warns = (v.warnings || []).length ? `｜⚠ 建議修正：${v.warnings.join('；')}` : '｜無警告';
+        const errs = (v.errors || []).length ? `✕ 錯誤：${v.errors.join('；')}` : `✓ 驗證通過（共 ${res.previewCount} 頁）`;
+        $('agJsonMsg').textContent = `${errs}${warns}`;
+      } catch (e) {
+        $('agJsonMsg').textContent = '✕ JSON 格式錯誤：' + e.message;
+      }
+    };
+    $('agApplyJsonBtn').onclick = async () => {
+      try {
+        const { slides, config } = parseAgentJsonInput();
+        if (config) {
+          await api('/api/admin/deck-edit', 'POST', { op: 'updateConfig', config });
+        }
+        const res = await api('/api/admin/deck-edit', 'POST', {
+          op: 'batchSlides',
+          append: false,
+          sourceLabel: 'AI Agent JSON 匯入',
+          slides,
+        });
+        state = res.state;
+        render();
+        const warns = (res.validation?.warnings || []).length ? `（⚠ ${res.validation.warnings.length} 項提醒）` : '';
+        $('agJsonMsg').textContent = `✓ 已成功套用 ${state.total} 頁！${warns}`;
+      } catch (e) {
+        $('agJsonMsg').textContent = '✕ 套用失敗：' + e.message;
+      }
+    };
     $('flowZoomInBtn').onclick = () => { flowZoom = Math.min(1.4, Math.round((flowZoom + 0.1) * 10) / 10); updateFlowZoom(); };
     $('flowZoomOutBtn').onclick = () => { flowZoom = Math.max(0.55, Math.round((flowZoom - 0.1) * 10) / 10); updateFlowZoom(); };
     $('flowZoomResetBtn').onclick = () => { flowZoom = 1; updateFlowZoom(); $('n8nViewport').scrollTo({ left: 0, top: 0, behavior: 'smooth' }); };
@@ -3261,7 +3532,7 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
         return;
       }
       const defaultLbl = `前往 #${tgt.order}`;
-      const label = prompt(`建立分支：#${src.order} ➔ #${tgt.order}「${tgt.title}」\n請輸入分支按鈕名稱（留空則用「${defaultLbl}」）：`, defaultLbl);
+      const label = await uiPrompt(`建立分支：#${src.order} ➔ #${tgt.order}「${tgt.title}」\n請輸入分支按鈕名稱（留空則用「${defaultLbl}」）：`, defaultLbl, '🔗 建立分支連線');
       if (label === null) {
         setFlowConnectMode(false, null);
         return;

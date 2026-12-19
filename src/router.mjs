@@ -5,8 +5,8 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { deckToCsvText, listPresets, loadDeckFromCsvTexts, loadDeckPackage, loadPreset } from './sheets.mjs';
-import { createRoomStore, sanitizeRoomId } from './store.mjs';
+import { deckToCsvText, listPresets, loadDeckFromCsvTexts, loadDeckPackage, loadPreset, VALID_LAYOUTS, VALID_MODES, VALID_THEMES } from './sheets.mjs';
+import { createRoomStore, previewMutateDeck, sanitizeRoomId, validateDeck } from './store.mjs';
 import { generateBatchImagePrompts, generateSlideIllustration, saveDataUrlImage } from './media.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -186,13 +186,32 @@ export async function createAppContext() {
       .slice(0, 12);
   }
 
-  async function getAuthRole(req, body, targetRoom) {
+  function extractAuthCredential(req, body, reqUrl = null) {
+    const authHeader = String(req.headers['authorization'] || '').trim();
+    const bearer = /^Bearer\s+(.+)$/i.test(authHeader) ? authHeader.replace(/^Bearer\s+/i, '').trim() : '';
+    const agentHeader = String(req.headers['x-agent-token'] || '').trim();
+    const adminHeader = String(req.headers['x-admin-password'] || '').trim();
+    const queryToken = reqUrl ? String(reqUrl.searchParams.get('token') || '').trim() : '';
+    const bodyToken = String(body?.agentToken || body?.password || '').trim();
+    return agentHeader || bearer || adminHeader || queryToken || bodyToken;
+  }
+
+  async function getAuthRole(req, body, targetRoom, reqUrl = null) {
     const cleanRoom = sanitizeRoomId(targetRoom);
-    const headerPass = String(req.headers['x-admin-password'] || '').trim();
-    const pass = headerPass || String(body?.password || '').trim();
+    const pass = extractAuthCredential(req, body, reqUrl);
 
     if (pass && (pass === adminPassword || pass === remoteToken)) {
       return { ok: true, role: 'master', roomToken: remoteToken };
+    }
+    if (pass && pass.startsWith('sdi_ag_')) {
+      const verified = await store.verifyAgentToken(pass, cleanRoom);
+      if (verified && verified.ok) {
+        return { ok: true, role: 'agent', roomToken: '', roomId: verified.roomId, tokenEntry: verified };
+      }
+      if (verified && verified.mismatch) {
+        return { ok: false, status: 403, message: `此 AI Agent Token 僅授權操作房間「${verified.roomId}」，不可跨房存取「${cleanRoom}」` };
+      }
+      return { ok: false, status: 401, message: 'AI Agent Token 無效或已過期，請在後台重新產生' };
     }
     if (DEMO_ROOMS.has(cleanRoom)) {
       return { ok: true, role: 'demo', roomToken: '' };
@@ -216,6 +235,170 @@ export async function createAppContext() {
       }
     }
     return { ok: false, status: 401, message: '控場密碼錯誤（或此講題尚未開通專屬權限）' };
+  }
+
+  function buildAgentSchemaPayload(origin = '') {
+    return {
+      name: 'StageDeckInteract',
+      version: '2.0.0',
+      guideUrl: `${origin}/llms.txt`,
+      mcpEndpoint: `${origin}/api/mcp`,
+      auth: {
+        preferred: 'Authorization: Bearer sdi_ag_<room-scoped-token> (or x-agent-token header)',
+        fallback: 'x-admin-password header',
+        sandboxRooms: ['demo', 'demo-parent', 'demo-ai'],
+      },
+      enums: {
+        modes: Array.from(VALID_MODES),
+        slideLayouts: Array.from(VALID_LAYOUTS),
+        themes: Array.from(VALID_THEMES),
+      },
+      slideSchema: {
+        type: 'object',
+        required: ['mode', 'title'],
+        properties: {
+          mode: { enum: Array.from(VALID_MODES) },
+          layout: { enum: Array.from(VALID_LAYOUTS), description: 'Required when mode=SLIDE' },
+          title: { type: 'string' },
+          subtitle: { type: 'string' },
+          body: { type: 'string', description: 'BULLETS: A|B|C; SPLIT/CARDS: col1::col2; CHART: type: bar|Label: 42; LINKS: TAG|Title|URL|Desc|slug; HANDOFF: URL|Btn|Desc; VIDEO: YT_URL|startSec|Caption; EMBED: URL|Caption; GALLERY: img1|img2|sec|musicUrl' },
+          mediaUrl: { type: 'string' },
+          imagePrompt: { type: 'string' },
+          opt_1: { type: 'string' },
+          opt_2: { type: 'string' },
+          opt_3: { type: 'string' },
+          opt_4: { type: 'string' },
+          opt_5: { type: 'string' },
+          correctOpt: { type: 'string', description: 'Required for MYTH (e.g. opt_1)' },
+          explanation: { type: 'string', description: 'Recommended for MYTH' },
+          timerSec: { type: 'integer', description: 'Countdown seconds for interactive slides (e.g. 15 or 30)' },
+          speakerNote: { type: 'string' },
+          branches: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                optKey: { type: 'string', description: 'Optional opt_1..opt_5 binding' },
+                label: { type: 'string' },
+                targetOrder: { type: 'integer', description: '1-based slide order' },
+              },
+            },
+          },
+        },
+      },
+      endpoints: {
+        getState: 'GET /api/admin/state?room=<roomId>',
+        editDeck: 'POST /api/admin/deck-edit?room=<roomId> (supports op: resetBlank | batchSlides | upsert | delete | move | setBranches | updateConfig, plus dryRun: true)',
+        rollback: 'POST /api/admin/deck-rollback?room=<roomId>',
+        mcp: 'POST /api/mcp (JSON-RPC 2.0 Streamable HTTP MCP)',
+      },
+    };
+  }
+
+  const MCP_TOOLS = [
+    {
+      name: 'get_deck',
+      description: 'Read current room presentation config, all slides (order, mode, layout, title, body, options, branches), and undo history count.',
+      inputSchema: {
+        type: 'object',
+        properties: { roomId: { type: 'string', description: 'Target room ID (optional if using a room-scoped Agent Token)' } },
+      },
+    },
+    {
+      name: 'validate_deck',
+      description: 'Dry-run validate a list of slides before writing. Returns errors and warnings (e.g. missing MYTH correctOpt or broken branch targets).',
+      inputSchema: {
+        type: 'object',
+        required: ['slides'],
+        properties: {
+          roomId: { type: 'string' },
+          slides: { type: 'array', items: { type: 'object' } },
+        },
+      },
+    },
+    {
+      name: 'replace_deck',
+      description: 'Replace (or append to) all slides in the room. Automatically saves an undo snapshot first and returns validation warnings + preview URLs.',
+      inputSchema: {
+        type: 'object',
+        required: ['slides'],
+        properties: {
+          roomId: { type: 'string' },
+          append: { type: 'boolean', description: 'Default false (replace entire deck); set true to append.' },
+          sourceLabel: { type: 'string' },
+          slides: { type: 'array', items: { type: 'object' } },
+        },
+      },
+    },
+    {
+      name: 'upsert_slide',
+      description: 'Insert a new slide (using afterIndex, 0-based; -1 for start) or replace an existing slide (using replaceIndex, 0-based).',
+      inputSchema: {
+        type: 'object',
+        required: ['slideData'],
+        properties: {
+          roomId: { type: 'string' },
+          afterIndex: { type: 'integer' },
+          replaceIndex: { type: 'integer' },
+          jumpToNew: { type: 'boolean' },
+          slideData: { type: 'object' },
+        },
+      },
+    },
+    {
+      name: 'delete_slide',
+      description: 'Delete a slide at 0-based index (resets to a blank slide if it is the last slide).',
+      inputSchema: {
+        type: 'object',
+        required: ['index'],
+        properties: {
+          roomId: { type: 'string' },
+          index: { type: 'integer' },
+        },
+      },
+    },
+    {
+      name: 'set_branches',
+      description: 'Set conditional jump branches on a slide (0-based index). Each branch has { optKey?, label, targetOrder (1-based) }.',
+      inputSchema: {
+        type: 'object',
+        required: ['index', 'branches'],
+        properties: {
+          roomId: { type: 'string' },
+          index: { type: 'integer' },
+          branches: { type: 'array', items: { type: 'object' } },
+        },
+      },
+    },
+    {
+      name: 'update_theme',
+      description: 'Update presentation title, subtitle, theme (DARK_NEBULA | CLEAN_LIGHT | WARM_PAPER | TECH_GRID), and primary_color (#hex).',
+      inputSchema: {
+        type: 'object',
+        required: ['config'],
+        properties: {
+          roomId: { type: 'string' },
+          config: { type: 'object' },
+        },
+      },
+    },
+    {
+      name: 'rollback_deck',
+      description: 'Undo the last deck mutation and restore the previous snapshot.',
+      inputSchema: {
+        type: 'object',
+        properties: { roomId: { type: 'string' } },
+      },
+    },
+  ];
+
+  function buildPreviewUrls(origin, targetRoom) {
+    const q = encodeURIComponent(targetRoom);
+    return {
+      stage: `${origin}/?room=${q}&preview=1`,
+      mobile: `${origin}/m?room=${q}&preview=1`,
+      admin: `${origin}/admin?room=${q}`,
+    };
   }
 
   async function isStagePresenterAuthorized(req, body, targetRoom) {
@@ -785,23 +968,241 @@ export async function createAppContext() {
         });
       }
 
-      // Admin Visual Deck Editor (upsert, move, delete, batchSlides, updateConfig)
+      // Admin Visual Deck Editor (upsert, move, delete, batchSlides, resetBlank, setBranches, updateConfig) + dryRun validation
       if (req.method === 'POST' && pathname === '/api/admin/deck-edit') {
         const body = await readJsonBody(req, 2097152);
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
-        const auth = await getAuthRole(req, body, targetRoom);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
         if (!auth.ok) {
           return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const origin = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host || `localhost:${port}`}`;
+        if (body.dryRun && body.op !== 'updateConfig') {
+          const curState = await store.getAdminState(targetRoom);
+          const { updatedDeck, validation } = previewMutateDeck(curState.deckList || [], body);
+          return sendJson(res, 200, {
+            ok: validation.valid,
+            dryRun: true,
+            previewCount: updatedDeck.length,
+            validation,
+          });
         }
         if (body.op === 'updateConfig') {
           await store.updateConfig(targetRoom, body.config || {});
         } else {
           await store.mutateDeck(targetRoom, body);
         }
+        const nextState = await store.getAdminState(targetRoom);
+        const rawSlides = body.op === 'batchSlides' ? body.slides : (body.op === 'upsert' && body.slideData ? [body.slideData] : null);
+        const validation = validateDeck(nextState.deckList || [], rawSlides);
         return sendJson(res, 200, {
           ok: true,
+          validation,
+          previewUrls: buildPreviewUrls(origin, targetRoom),
+          state: nextState,
+        });
+      }
+
+      // Admin Deck Rollback (Undo last deck mutation)
+      if (req.method === 'POST' && pathname === '/api/admin/deck-rollback') {
+        const body = await readJsonBody(req);
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const info = await store.rollbackDeck(targetRoom);
+        return sendJson(res, 200, {
+          ok: true,
+          ...info,
           state: await store.getAdminState(targetRoom),
         });
+      }
+
+      // Room-scoped AI Agent Token Management (owner/master/demo only; agent tokens cannot mint new tokens)
+      if (req.method === 'GET' && pathname === '/api/admin/agent-token') {
+        const auth = await getAuthRole(req, null, roomId, reqUrl);
+        if (!auth.ok || auth.role === 'agent') {
+          return sendJson(res, auth.ok ? 403 : (auth.status || 401), { ok: false, message: '僅講題管理員可管理 AI Agent Token' });
+        }
+        return sendJson(res, 200, { ok: true, roomId, tokens: await store.listAgentTokens(roomId) });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/admin/agent-token') {
+        const body = await readJsonBody(req);
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
+        if (!auth.ok || auth.role === 'agent') {
+          return sendJson(res, auth.ok ? 403 : (auth.status || 401), { ok: false, message: '僅講題管理員可管理 AI Agent Token' });
+        }
+        if (body.op === 'revoke') {
+          await store.revokeAgentToken(body.token, auth.role === 'master' ? '' : targetRoom);
+          return sendJson(res, 200, { ok: true, tokens: await store.listAgentTokens(targetRoom) });
+        }
+        const created = await store.createAgentToken(targetRoom, {
+          ttlHours: body.ttlHours || 24,
+          label: body.label || 'AI Agent',
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          created,
+          tokens: await store.listAgentTokens(targetRoom),
+        });
+      }
+
+      // Public Machine-Readable AI Agent Schema
+      if (req.method === 'GET' && pathname === '/api/agent/schema') {
+        const origin = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host || `localhost:${port}`}`;
+        return sendJson(res, 200, buildAgentSchemaPayload(origin), { 'Access-Control-Allow-Origin': '*' });
+      }
+
+      // Streamable HTTP MCP Endpoint (JSON-RPC 2.0)
+      if (pathname === '/api/mcp') {
+        const corsHeaders = {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-agent-token, x-admin-password',
+        };
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, corsHeaders);
+          res.end();
+          return;
+        }
+        if (req.method !== 'POST') {
+          return sendJson(res, 405, { ok: false, message: 'Use POST JSON-RPC 2.0 for /api/mcp' }, corsHeaders);
+        }
+        const rpc = await readJsonBody(req, 2097152);
+        const id = rpc?.id ?? null;
+        const method = String(rpc?.method || '');
+        const params = rpc?.params || {};
+        const origin = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host || `localhost:${port}`}`;
+
+        if (method === 'initialize') {
+          return sendJson(res, 200, {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              protocolVersion: '2024-11-05',
+              capabilities: { tools: {} },
+              serverInfo: { name: 'stage-deck-interact-mcp', version: '2.0.0' },
+              instructions: `StageDeckInteract MCP Server. Call get_deck first to inspect the room, use validate_deck before replace_deck if unsure, and share the returned previewUrls with the user. Full guide: ${origin}/llms.txt`,
+            },
+          }, corsHeaders);
+        }
+        if (method === 'notifications/initialized' || method === 'ping') {
+          return sendJson(res, 200, { jsonrpc: '2.0', id, result: {} }, corsHeaders);
+        }
+        if (method === 'tools/list') {
+          return sendJson(res, 200, { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } }, corsHeaders);
+        }
+        if (method === 'tools/call') {
+          const toolName = String(params.name || '');
+          const args = params.arguments || {};
+          // Resolve target room: explicit arg > query param > room-scoped agent token's room > defaultRoom
+          const cred = extractAuthCredential(req, args, reqUrl);
+          let inferredRoom = args.roomId || reqUrl.searchParams.get('room') || '';
+          if (!inferredRoom && cred.startsWith('sdi_ag_')) {
+            const v = await store.verifyAgentToken(cred);
+            if (v && v.ok) inferredRoom = v.roomId;
+          }
+          const targetRoom = sanitizeRoomId(inferredRoom || defaultRoom);
+          const auth = await getAuthRole(req, args, targetRoom, reqUrl);
+          if (!auth.ok) {
+            return sendJson(res, 200, {
+              jsonrpc: '2.0',
+              id,
+              result: {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify({ ok: false, status: auth.status || 401, message: auth.message }) }],
+              },
+            }, corsHeaders);
+          }
+
+          let out;
+          if (toolName === 'get_deck') {
+            const st = await store.getAdminState(targetRoom);
+            out = {
+              ok: true,
+              roomId: targetRoom,
+              config: st.config,
+              total: st.total,
+              historyCount: st.historyCount,
+              previewUrls: buildPreviewUrls(origin, targetRoom),
+              slides: st.deckList,
+            };
+          } else if (toolName === 'validate_deck') {
+            const cur = await store.getAdminState(targetRoom);
+            const { updatedDeck, validation } = previewMutateDeck(cur.deckList || [], { op: 'batchSlides', slides: args.slides || [] });
+            out = { ok: validation.valid, previewCount: updatedDeck.length, validation };
+          } else if (toolName === 'replace_deck') {
+            await store.mutateDeck(targetRoom, {
+              op: 'batchSlides',
+              append: Boolean(args.append),
+              sourceLabel: args.sourceLabel || 'AI Agent (MCP)',
+              slides: args.slides || [],
+            });
+            const st = await store.getAdminState(targetRoom);
+            out = {
+              ok: true,
+              roomId: targetRoom,
+              total: st.total,
+              validation: validateDeck(st.deckList || [], args.slides || []),
+              previewUrls: buildPreviewUrls(origin, targetRoom),
+            };
+          } else if (toolName === 'upsert_slide') {
+            await store.mutateDeck(targetRoom, {
+              op: 'upsert',
+              afterIndex: args.afterIndex,
+              replaceIndex: args.replaceIndex,
+              jumpToNew: args.jumpToNew !== false,
+              slideData: args.slideData || {},
+            });
+            const st = await store.getAdminState(targetRoom);
+            out = {
+              ok: true,
+              roomId: targetRoom,
+              total: st.total,
+              validation: validateDeck(st.deckList || [], args.slideData ? [args.slideData] : null),
+              previewUrls: buildPreviewUrls(origin, targetRoom),
+            };
+          } else if (toolName === 'delete_slide') {
+            await store.mutateDeck(targetRoom, { op: 'delete', index: Number(args.index), allowResetLast: true });
+            const st = await store.getAdminState(targetRoom);
+            out = { ok: true, roomId: targetRoom, total: st.total, previewUrls: buildPreviewUrls(origin, targetRoom) };
+          } else if (toolName === 'set_branches') {
+            await store.mutateDeck(targetRoom, { op: 'setBranches', index: Number(args.index), branches: args.branches || [] });
+            const st = await store.getAdminState(targetRoom);
+            out = { ok: true, roomId: targetRoom, validation: validateDeck(st.deckList || []), previewUrls: buildPreviewUrls(origin, targetRoom) };
+          } else if (toolName === 'update_theme') {
+            await store.updateConfig(targetRoom, args.config || {});
+            const st = await store.getAdminState(targetRoom);
+            out = { ok: true, roomId: targetRoom, config: st.config, previewUrls: buildPreviewUrls(origin, targetRoom) };
+          } else if (toolName === 'rollback_deck') {
+            const info = await store.rollbackDeck(targetRoom);
+            const st = await store.getAdminState(targetRoom);
+            out = { ok: true, roomId: targetRoom, ...info, total: st.total, previewUrls: buildPreviewUrls(origin, targetRoom) };
+          } else {
+            return sendJson(res, 200, {
+              jsonrpc: '2.0',
+              id,
+              error: { code: -32601, message: `Unknown MCP tool: ${toolName}` },
+            }, corsHeaders);
+          }
+
+          return sendJson(res, 200, {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [{ type: 'text', text: JSON.stringify(out, null, 2) }],
+            },
+          }, corsHeaders);
+        }
+
+        return sendJson(res, 200, {
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32601, message: `Unsupported MCP method: ${method}` },
+        }, corsHeaders);
       }
 
       // Admin Export current deck as CSV

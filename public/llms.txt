@@ -5,15 +5,22 @@
 
 ## 1. Authentication & Room Isolation
 - Every presentation lives in a `room` (`?room=<roomId>`, alphanumeric + `-` + `_`, max 32 chars).
+- **Preferred Auth (Room-Scoped Agent Token)**: Ask the user to mint a room-scoped token (`sdi_ag_...`) in `/admin` → **「🤖 AI 串接」**, and pass it via `Authorization: Bearer sdi_ag_...` (or `x-agent-token`). It is strictly isolated to that single room and expires automatically.
 - Public sandbox rooms (no password required): `demo-parent`, `demo-ai`, `demo`.
-- Protected rooms require header `x-admin-password: <password>` (or JSON body `password`).
-- Never modify `main` unless explicitly requested; create a dedicated room (e.g. `ai-talk-01`) first.
+- Machine-readable JSON Schema: `GET /api/agent/schema`.
 
-## 2. Recommended Workflow to Build a Deck (API-First)
-1. **Start Clean (Blank Deck)**:
+## 2. Remote MCP Endpoint (Recommended for MCP Clients)
+- Endpoint: `POST /api/mcp` (JSON-RPC 2.0 Streamable HTTP, CORS enabled).
+- Auth: `Authorization: Bearer sdi_ag_...` (automatically resolves the room bound to the token!).
+- Available tools: `get_deck`, `validate_deck`, `replace_deck`, `upsert_slide`, `delete_slide`, `set_branches`, `update_theme`, `rollback_deck`.
+
+## 3. Recommended REST Workflow (API-First)
+1. **Dry-Run Validate First**:
+   `POST /api/admin/deck-edit?room=<roomId>` with `"dryRun": true` to check `validation.errors` and `validation.warnings` (missing MYTH `correctOpt`, broken branch targets, etc.) before writing.
+2. **Start Clean (Blank Deck)**:
    `POST /api/admin/deck-edit?room=<roomId>`
    `{ "op": "resetBlank", "title": "講座主標題" }`
-2. **Batch Create Slides (Preferred over one-by-one clicks)**:
+3. **Batch Create Slides (Preferred over one-by-one clicks)**:
    `POST /api/admin/deck-edit?room=<roomId>`
    ```json
    {
@@ -27,19 +34,19 @@
      ]
    }
    ```
-3. **Update Theme & Event Metadata**:
+   Every write automatically saves an undo snapshot and returns `validation` + `previewUrls` (`stage`, `mobile`, `admin`).
+4. **Update Theme & Event Metadata**:
    `POST /api/admin/deck-edit?room=<roomId>`
    `{ "op": "updateConfig", "config": { "event_title": "...", "event_subtitle": "...", "bg_theme": "DARK_NEBULA", "primary_color": "#6366f1" } }`
-4. **Insert / Update / Move / Delete / Branch Single Slide**:
+5. **Insert / Update / Move / Delete / Branch / Undo**:
    - Insert/Replace: `{ "op": "upsert", "afterIndex": 0, "replaceIndex": null, "jumpToNew": true, "slideData": { ... } }`
    - Delete slide: `{ "op": "delete", "index": 2, "allowResetLast": true }`
    - Reorder slide: `{ "op": "move", "index": 2, "direction": -1 }`
    - Connect branch: `{ "op": "setBranches", "index": 1, "branches": [{ "optKey": "opt_1", "label": "路線A", "targetOrder": 3 }] }`
-5. **Delete Custom Room (Master only)**:
-   `POST /api/admin/room-delete` with `{ "targetRoomId": "<roomId>" }`
+   - Undo last change: `POST /api/admin/deck-rollback?room=<roomId>`
 6. **Verify Output**:
-   - Inspect state: `GET /api/admin/state?room=<roomId>` (with `x-admin-password`)
-   - Visual check: open `/?room=<roomId>&preview=1` (Stage 16:9) and `/m?room=<roomId>&preview=1` (Mobile).
+   - Inspect state: `GET /api/admin/state?room=<roomId>`
+   - Visual check: open the returned `previewUrls.stage` (`/?room=<roomId>&preview=1`) and `previewUrls.mobile` (`/m?room=<roomId>&preview=1`).
 
 ## 3. Valid Modes, Layouts & Body Syntax
 - **Modes (`mode`)**: `SLIDE`, `BUBBLE`, `SPECTRUM`, `MYTH`, `QUADRANT`, `TREE`, `DANMAKU`

@@ -636,6 +636,103 @@ async function runTests() {
     assert.equal(delRoomRes.ok, true);
     assert.ok(!delRoomRes.rooms.some((r) => r.roomId === 'tempblank'), 'tempblank should be deleted from rooms');
 
+    // Verify AI Agent Phase 1 + Phase 2: /api/agent/schema, room-scoped Agent Token, dryRun validation, rollback, /api/mcp, and UI hooks
+    assert.ok(adminHtml.includes('openAgentModalBtn') && adminHtml.includes('agentModal') && adminHtml.includes('undoDeckBtn') && adminHtml.includes('uiDialogModal'), 'admin should include AI agent modal, undo button, and non-blocking dialog');
+
+    const schemaJson = await (await fetch(`${base}/api/agent/schema`)).json();
+    assert.equal(schemaJson.name, 'StageDeckInteract');
+    assert.ok(schemaJson.mcpEndpoint.endsWith('/api/mcp'));
+    assert.ok(schemaJson.enums.modes.includes('BUBBLE') && schemaJson.enums.slideLayouts.includes('COVER'));
+
+    const tokCreate = await (await fetch(`${base}/api/admin/agent-token?room=agroom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'create', label: 'Test Agent', ttlHours: 12 }),
+    })).json();
+    assert.equal(tokCreate.ok, true);
+    const agTok = tokCreate.created.token;
+    assert.ok(agTok.startsWith('sdi_ag_'));
+
+    // Cross-room access must be blocked (403)
+    const crossRoomRes = await fetch(`${base}/api/admin/state?room=main`, {
+      headers: { Authorization: `Bearer ${agTok}` },
+    });
+    assert.equal(crossRoomRes.status, 403, 'Agent token must be isolated to its single room');
+
+    // Agent token cannot mint new tokens (403)
+    const selfMintRes = await fetch(`${base}/api/admin/agent-token?room=agroom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agTok}` },
+      body: JSON.stringify({ op: 'create' }),
+    });
+    assert.equal(selfMintRes.status, 403, 'Agent token must not be allowed to mint tokens');
+
+    // Dry-run validation should catch missing MYTH correctOpt & broken branch target
+    const dryRes = await (await fetch(`${base}/api/admin/deck-edit?room=agroom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agTok}` },
+      body: JSON.stringify({
+        op: 'batchSlides',
+        dryRun: true,
+        slides: [
+          { mode: 'SLIDE', layout: 'COVER', title: '封面', branches: [{ label: '斷線', targetOrder: 99 }] },
+          { mode: 'MYTH', title: '迷思題', opt_1: '是', opt_2: '否' },
+        ],
+      }),
+    })).json();
+    assert.equal(dryRes.dryRun, true);
+    assert.ok(dryRes.validation.warnings.length >= 2, 'dryRun should report broken branch and missing MYTH correctOpt');
+
+    // MCP Streamable HTTP JSON-RPC 2.0 tests (initialize, tools/list, replace_deck, rollback_deck)
+    const mcpCall = async (method, params = {}, headers = {}) => {
+      const r = await fetch(`${base}/api/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      return r.json();
+    };
+    const mcpInit = await mcpCall('initialize');
+    assert.equal(mcpInit.result.serverInfo.name, 'stage-deck-interact-mcp');
+    const mcpTools = await mcpCall('tools/list');
+    assert.ok(mcpTools.result.tools.some((t) => t.name === 'replace_deck') && mcpTools.result.tools.some((t) => t.name === 'rollback_deck'));
+
+    const mcpReplace = await mcpCall(
+      'tools/call',
+      {
+        name: 'replace_deck',
+        arguments: {
+          slides: [
+            { mode: 'SLIDE', layout: 'COVER', title: 'MCP 產生封面' },
+            { mode: 'BUBBLE', title: 'MCP 投票', opt_1: 'A', opt_2: 'B' },
+          ],
+        },
+      },
+      { Authorization: `Bearer ${agTok}` }
+    );
+    const mcpReplaceData = JSON.parse(mcpReplace.result.content[0].text);
+    assert.equal(mcpReplaceData.ok, true);
+    assert.equal(mcpReplaceData.roomId, 'agroom');
+    assert.equal(mcpReplaceData.total, 2);
+    assert.ok(mcpReplaceData.previewUrls.stage.includes('room=agroom'));
+
+    // Rollback via MCP restores previous deck
+    const mcpRollback = await mcpCall('tools/call', { name: 'rollback_deck', arguments: {} }, { Authorization: `Bearer ${agTok}` });
+    const mcpRollbackData = JSON.parse(mcpRollback.result.content[0].text);
+    assert.equal(mcpRollbackData.ok, true);
+    assert.equal(mcpRollbackData.total, 15, 'Rollback should restore original 15-slide deck');
+
+    // Revoke token and verify it is rejected
+    await fetch(`${base}/api/admin/agent-token?room=agroom`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'revoke', token: agTok }),
+    });
+    const afterRevoke = await fetch(`${base}/api/admin/state?room=agroom`, {
+      headers: { Authorization: `Bearer ${agTok}` },
+    });
+    assert.equal(afterRevoke.status, 401, 'Revoked agent token must be rejected');
+
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
       const aRes = await fetch(`${base}${asset}`);

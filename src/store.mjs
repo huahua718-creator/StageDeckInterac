@@ -1,4 +1,5 @@
-import { buildSlideObject, DEFAULT_CONFIG, extractDeckLinks, listPresets, loadDeckPackage, loadPreset, sanitizeConfig, sanitizeLinkSlug } from './sheets.mjs';
+import crypto from 'node:crypto';
+import { buildSlideObject, DEFAULT_CONFIG, extractDeckLinks, listPresets, loadDeckPackage, loadPreset, sanitizeConfig, sanitizeLinkSlug, VALID_LAYOUTS, VALID_MODES } from './sheets.mjs';
 
 const BAD_WORDS = [
   '幹你娘', '靠北', '靠腰', '白痴', '智障', '垃圾', '去死', 'fuck', 'shit', 'bitch', 'asshole',
@@ -252,6 +253,115 @@ function mutateDeckArray(currentDeck, opPayload) {
   return next.map((s, i) => ({ ...s, order: i + 1 }));
 }
 
+export function validateDeck(deck, rawSlides = null) {
+  const errors = [];
+  const warnings = [];
+  if (!Array.isArray(deck) || deck.length === 0) {
+    errors.push('簡報至少需要 1 頁');
+    return { valid: false, errors, warnings, summary: { total: 0, slideCount: 0, interactiveCount: 0, branchCount: 0 } };
+  }
+  if (Array.isArray(rawSlides)) {
+    rawSlides.forEach((raw, i) => {
+      const m = String(raw?.mode || 'SLIDE').toUpperCase().trim();
+      if (!VALID_MODES.has(m)) {
+        errors.push(`第 ${i + 1} 頁的 mode「${raw?.mode}」無效，允許值：${Array.from(VALID_MODES).join(', ')}`);
+      }
+      if (m === 'SLIDE' && raw?.layout) {
+        const l = String(raw.layout).toUpperCase().trim();
+        if (!VALID_LAYOUTS.has(l)) {
+          errors.push(`第 ${i + 1} 頁的 layout「${raw.layout}」無效，允許值：${Array.from(VALID_LAYOUTS).join(', ')}`);
+        }
+      }
+    });
+  }
+
+  let slideCount = 0;
+  let interactiveCount = 0;
+  let branchCount = 0;
+
+  deck.forEach((s, i) => {
+    const num = i + 1;
+    if (s.mode === 'SLIDE') {
+      slideCount++;
+      if (s.layout === 'CHART' && (!s.chartSpec || !s.chartSpec.items?.length)) {
+        warnings.push(`第 ${num} 頁（CHART）尚未解析到有效數據項目，請用「標籤: 數值」格式填寫 body`);
+      }
+      if (s.layout === 'LINKS' && (!s.linksSpec || !s.linksSpec.links?.length)) {
+        warnings.push(`第 ${num} 頁（LINKS）尚未包含任何有效網址`);
+      }
+      if (s.layout === 'HANDOFF' && !s.handoffSpec?.url) {
+        warnings.push(`第 ${num} 頁（HANDOFF）缺少外部簡報網址`);
+      }
+      if (s.layout === 'VIDEO' && !s.videoSpec?.url) {
+        warnings.push(`第 ${num} 頁（VIDEO）缺少 YouTube 影片網址`);
+      }
+      if (s.layout === 'EMBED' && !s.embedSpec?.url) {
+        warnings.push(`第 ${num} 頁（EMBED）缺少內嵌網頁網址`);
+      }
+    } else {
+      interactiveCount++;
+      if (s.mode === 'MYTH') {
+        if ((s.options || []).length < 2) warnings.push(`第 ${num} 頁（MYTH）至少需要 2 個選項`);
+        if (!s.correctOpt) warnings.push(`第 ${num} 頁（MYTH）缺少正解欄位 correctOpt（例：opt_1）`);
+        if (!s.explanation) warnings.push(`第 ${num} 頁（MYTH）建議填寫解析 explanation`);
+      } else if (['BUBBLE', 'SPECTRUM', 'QUADRANT'].includes(s.mode) && (s.options || []).length < 2) {
+        warnings.push(`第 ${num} 頁（${s.mode}）建議至少提供 2 個選項/軸向標籤`);
+      }
+    }
+    for (const b of s.branches || []) {
+      branchCount++;
+      const t = Number(b.targetOrder);
+      if (!Number.isInteger(t) || t < 1 || t > deck.length) {
+        warnings.push(`第 ${num} 頁分支「${b.label || ''}」指向不存在的頁碼 #${b.targetOrder}（總頁數 ${deck.length}）`);
+      }
+    }
+  });
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    summary: { total: deck.length, slideCount, interactiveCount, branchCount },
+  };
+}
+
+export function previewMutateDeck(currentDeck, opPayload) {
+  const updatedDeck = mutateDeckArray(currentDeck, opPayload);
+  const rawSlides = opPayload.op === 'batchSlides'
+    ? (opPayload.slides || [])
+    : (opPayload.op === 'upsert' && opPayload.slideData ? [opPayload.slideData] : null);
+  const validation = validateDeck(updatedDeck, rawSlides);
+  return { updatedDeck, validation };
+}
+
+function makeHistorySnapshot(deck, config, source, label = '變更前快照') {
+  return {
+    ts: Date.now(),
+    label: String(label || '變更前快照').slice(0, 48),
+    source: source || '',
+    config: sanitizeConfig(config),
+    deck: JSON.parse(JSON.stringify(deck || [])),
+  };
+}
+
+function describeOpLabel(opPayload) {
+  const map = {
+    resetBlank: '清空為空白簡報前',
+    batchSlides: '批量匯入頁面前',
+    upsert: '新增／編輯頁面前',
+    delete: '刪除頁面前',
+    move: '移動頁面順序前',
+    setBranches: '修改分支連線前',
+    setSlideMedia: '更換頁面圖片前',
+    batchSlideMedia: '批量配圖前',
+  };
+  return map[opPayload?.op] || '編排變更前';
+}
+
+function generateAgentTokenString() {
+  return `sdi_ag_${crypto.randomBytes(18).toString('hex')}`;
+}
+
 function mapAdminDeckList(deck) {
   return deck.map((s, index) => ({
     index,
@@ -290,6 +400,7 @@ export class MemoryRoomStore {
     this.rooms = new Map();
     this.listeners = new Map(); // roomId -> Set<fn>
     this.roomAccess = new Map(); // roomId -> { roomId, password, note, expiresAt, disabled, updatedAt }
+    this.agentTokens = new Map(); // token -> { token, roomId, label, createdAt, expiresAt }
   }
 
   subscribe(roomId, fn) {
@@ -325,6 +436,7 @@ export class MemoryRoomStore {
       deckUrl: pkg.deckUrl || '',
       configUrl: pkg.configUrl || '',
       explicitSheetLock: false,
+      history: [],
       responses: new Map(),
       session: {
         roomId: id,
@@ -796,6 +908,8 @@ export class MemoryRoomStore {
           }
         : null,
       deckList: mapAdminDeckList(room.deck),
+      historyCount: (room.history || []).length,
+      historyList: (room.history || []).slice().reverse().map((h) => ({ ts: h.ts, label: h.label, total: h.deck?.length || 0 })),
       allMessages: b ? b.messages.slice().reverse() : [],
     };
   }
@@ -803,6 +917,9 @@ export class MemoryRoomStore {
   async mutateDeck(roomId, opPayload) {
     const room = this._ensureRoom(roomId);
     const updatedDeck = mutateDeckArray(room.deck, opPayload);
+    room.history = room.history || [];
+    room.history.push(makeHistorySnapshot(room.deck, room.config, room.source, describeOpLabel(opPayload)));
+    if (room.history.length > 8) room.history.shift();
     const prevIdx = room.session.currentIndex;
     room.deck = updatedDeck;
     room.explicitSheetLock = true;
@@ -835,6 +952,81 @@ export class MemoryRoomStore {
     room.session.version++;
     this._notify(room.roomId, 'deck');
     return room;
+  }
+
+  async rollbackDeck(roomId) {
+    const room = this._ensureRoom(roomId);
+    if (!room.history || room.history.length === 0) {
+      throw new Error('目前沒有可還原的歷史快照');
+    }
+    const snap = room.history.pop();
+    room.deck = snap.deck;
+    room.config = sanitizeConfig(snap.config);
+    room.source = snap.source || room.source;
+    room.explicitSheetLock = true;
+    if (room.session.currentIndex >= room.deck.length) {
+      room.session.currentIndex = Math.max(0, room.deck.length - 1);
+      room.session.subStep = 0;
+    }
+    for (const s of room.deck) {
+      if (!room.responses.has(s.order)) room.responses.set(s.order, createResponseBucket(s));
+    }
+    room.session.version++;
+    this._notify(room.roomId, 'deck');
+    return { restoredLabel: snap.label, restoredTotal: room.deck.length };
+  }
+
+  async createAgentToken(roomId, { ttlHours = 24, label = 'AI Agent' } = {}) {
+    const id = sanitizeRoomId(roomId);
+    const hours = Math.max(1, Math.min(24 * 30, Number(ttlHours) || 24));
+    const now = Date.now();
+    const entry = {
+      token: generateAgentTokenString(),
+      roomId: id,
+      label: String(label || 'AI Agent').trim().slice(0, 48),
+      createdAt: now,
+      expiresAt: now + hours * 3600 * 1000,
+    };
+    this.agentTokens.set(entry.token, entry);
+    return entry;
+  }
+
+  async verifyAgentToken(token, targetRoomId = '') {
+    const t = String(token || '').trim();
+    if (!t.startsWith('sdi_ag_')) return null;
+    const entry = this.agentTokens.get(t);
+    if (!entry) return null;
+    if (entry.expiresAt && Date.now() > entry.expiresAt) {
+      this.agentTokens.delete(t);
+      return null;
+    }
+    if (targetRoomId && sanitizeRoomId(targetRoomId) !== entry.roomId) {
+      return { ok: false, mismatch: true, roomId: entry.roomId };
+    }
+    return { ok: true, ...entry };
+  }
+
+  async listAgentTokens(roomId) {
+    const id = sanitizeRoomId(roomId);
+    const now = Date.now();
+    const out = [];
+    for (const [k, v] of this.agentTokens.entries()) {
+      if (v.expiresAt && now > v.expiresAt) {
+        this.agentTokens.delete(k);
+        continue;
+      }
+      if (v.roomId === id) out.push(v);
+    }
+    return out.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async revokeAgentToken(token, roomId = '') {
+    const t = String(token || '').trim();
+    const entry = this.agentTokens.get(t);
+    if (!entry) return false;
+    if (roomId && entry.roomId !== sanitizeRoomId(roomId)) return false;
+    this.agentTokens.delete(t);
+    return true;
   }
 
   async updateConfig(roomId, partialConfig) {
@@ -1615,6 +1807,8 @@ export class UpstashRedisRoomStore {
           }
         : null,
       deckList: mapAdminDeckList(state.pkg.deck),
+      historyCount: Array.isArray(state.pkg.history) ? state.pkg.history.length : 0,
+      historyList: (Array.isArray(state.pkg.history) ? state.pkg.history : []).slice().reverse().map((h) => ({ ts: h.ts, label: h.label, total: h.deck?.length || 0 })),
       allMessages,
     };
   }
@@ -1623,6 +1817,9 @@ export class UpstashRedisRoomStore {
     const state = await this._loadRoom(roomId);
     const k = this._keys(roomId);
     const updatedDeck = mutateDeckArray(state.pkg.deck, opPayload);
+    state.pkg.history = Array.isArray(state.pkg.history) ? state.pkg.history : [];
+    state.pkg.history.push(makeHistorySnapshot(state.pkg.deck, state.pkg.config, state.pkg.source, describeOpLabel(opPayload)));
+    if (state.pkg.history.length > 5) state.pkg.history.shift();
     state.pkg.deck = updatedDeck;
     state.pkg.explicitSheetLock = true;
 
@@ -1659,6 +1856,95 @@ export class UpstashRedisRoomStore {
       ['SET', k.session, JSON.stringify(state.session), 'EX', this.roomTtlSec],
     ]);
     return state;
+  }
+
+  async rollbackDeck(roomId) {
+    const state = await this._loadRoom(roomId);
+    const k = this._keys(roomId);
+    if (!Array.isArray(state.pkg.history) || state.pkg.history.length === 0) {
+      throw new Error('目前沒有可還原的歷史快照');
+    }
+    const snap = state.pkg.history.pop();
+    state.pkg.deck = snap.deck;
+    state.pkg.config = sanitizeConfig(snap.config);
+    state.pkg.source = snap.source || state.pkg.source;
+    state.pkg.explicitSheetLock = true;
+    if (state.session.currentIndex >= state.pkg.deck.length) {
+      state.session.currentIndex = Math.max(0, state.pkg.deck.length - 1);
+      state.session.subStep = 0;
+    }
+    state.session.version = (state.session.version || 1) + 1;
+    await this._pipeline([
+      ['SET', k.pkg, JSON.stringify(state.pkg), 'EX', this.roomTtlSec],
+      ['SET', k.session, JSON.stringify(state.session), 'EX', this.roomTtlSec],
+    ]);
+    return { restoredLabel: snap.label, restoredTotal: state.pkg.deck.length };
+  }
+
+  async createAgentToken(roomId, { ttlHours = 24, label = 'AI Agent' } = {}) {
+    const id = sanitizeRoomId(roomId);
+    const hours = Math.max(1, Math.min(24 * 30, Number(ttlHours) || 24));
+    const now = Date.now();
+    const entry = {
+      token: generateAgentTokenString(),
+      roomId: id,
+      label: String(label || 'AI Agent').trim().slice(0, 48),
+      createdAt: now,
+      expiresAt: now + hours * 3600 * 1000,
+    };
+    await this._cmd(['HSET', 'sdi:agent_tokens', entry.token, JSON.stringify(entry)]);
+    return entry;
+  }
+
+  async verifyAgentToken(token, targetRoomId = '') {
+    const t = String(token || '').trim();
+    if (!t.startsWith('sdi_ag_')) return null;
+    try {
+      const raw = await this._cmd(['HGET', 'sdi:agent_tokens', t]);
+      if (!raw) return null;
+      const entry = JSON.parse(raw);
+      if (entry.expiresAt && Date.now() > entry.expiresAt) {
+        await this._cmd(['HDEL', 'sdi:agent_tokens', t]);
+        return null;
+      }
+      if (targetRoomId && sanitizeRoomId(targetRoomId) !== entry.roomId) {
+        return { ok: false, mismatch: true, roomId: entry.roomId };
+      }
+      return { ok: true, ...entry };
+    } catch {
+      return null;
+    }
+  }
+
+  async listAgentTokens(roomId) {
+    const id = sanitizeRoomId(roomId);
+    try {
+      const raw = await this._cmd(['HGETALL', 'sdi:agent_tokens']);
+      const map = this._hashArrayToMap(raw);
+      const now = Date.now();
+      const out = [];
+      for (const v of Object.values(map)) {
+        try {
+          const entry = JSON.parse(v);
+          if (entry.expiresAt && now > entry.expiresAt) continue;
+          if (entry.roomId === id) out.push(entry);
+        } catch {}
+      }
+      return out.sort((a, b) => b.createdAt - a.createdAt);
+    } catch {
+      return [];
+    }
+  }
+
+  async revokeAgentToken(token, roomId = '') {
+    const t = String(token || '').trim();
+    if (!t) return false;
+    if (roomId) {
+      const verified = await this.verifyAgentToken(t);
+      if (verified && verified.roomId !== sanitizeRoomId(roomId)) return false;
+    }
+    await this._cmd(['HDEL', 'sdi:agent_tokens', t]);
+    return true;
   }
 
   async updateConfig(roomId, partialConfig) {
