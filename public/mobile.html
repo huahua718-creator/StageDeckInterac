@@ -622,6 +622,34 @@
       cursor: pointer
     }
 
+    .react-dock {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+
+    .react-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform .12s, background .12s;
+    }
+
+    .react-btn:active {
+      transform: scale(1.22);
+      background: rgba(99, 102, 241, .2);
+    }
+
     @media(min-width:800px) {
       .wrap {
         max-width: 960px;
@@ -665,6 +693,12 @@
       </div>
     </div>
     <div id="app" class="card">載入簡報中...</div>
+    <div id="reactDock" class="react-dock" aria-label="即時互動回饋">
+      <button type="button" class="react-btn" onclick="sendReaction('clap',this)" title="拍手鼓勵">👏</button>
+      <button type="button" class="react-btn" onclick="sendReaction('fire',this)" title="超有感">🔥</button>
+      <button type="button" class="react-btn" onclick="sendReaction('idea',this)" title="有收穫">💡</button>
+      <button type="button" class="react-btn" onclick="sendReaction('confused',this)" title="這裡有點不懂，請放慢">❓</button>
+    </div>
   </div>
 
   <div id="linksModal" class="modal">
@@ -1154,6 +1188,22 @@
     document.querySelectorAll('.modal').forEach(m => {
       m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); });
     });
+
+    let lastReactTs = 0;
+    async function sendReaction(emoji, btn) {
+      if (isPreview) return;
+      const now = Date.now();
+      if (now - lastReactTs < 850) return;
+      lastReactTs = now;
+      if (btn) { btn.style.transform = 'scale(1.25)'; setTimeout(() => { btn.style.transform = ''; }, 160); }
+      try {
+        await fetch('/api/reaction?room=' + encodeURIComponent(roomId), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roomId, emoji, uuid }),
+        });
+      } catch { }
+    }
 
     function applyState(next) {
       if (!state || next.v !== state.v || next.slideId !== state.slideId || next.phase !== state.phase || JSON.stringify(next.linksSpec || null) !== JSON.stringify(state.linksSpec || null) || JSON.stringify(next.allLinks || []) !== JSON.stringify(state.allLinks || [])) {

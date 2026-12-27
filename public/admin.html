@@ -900,7 +900,10 @@
         </div>
         <div class="row">
           <button id="openAccessBtn" class="warn" style="display:none">👑 講題權限管理</button>
+          <button id="openCopilotBtn" class="ok" data-agent-action="open-copilot" title="內建 AI 講題副駕駛：一鍵生簡報或生成現場 AI 總結頁">✨ AI 副駕駛</button>
           <button id="openAgentModalBtn" class="sky" data-agent-action="open-agent-modal" title="產生單房 AI Agent Token、MCP 設定或貼上 AI 產出的 JSON">🤖 AI 串接</button>
+          <button id="openReportBtn" class="ghost" title="檢視與匯出本場互動數據報告（HTML / Markdown）">📊 互動報告</button>
+          <button id="exportBackupBtn" class="ghost" title="下載整份簡報單檔備份 (.stagedeck.json)">📦 備份</button>
           <button id="settingsToggleBtn" class="primary">⚙️ 匯入與設定</button>
           <a id="stageLink" href="/" target="_blank"><button class="sky">🖥 大螢幕 (/)</button></a>
           <a id="pcLink" href="/pc" target="_blank"><button class="ghost">💻 筆電 (/pc)</button></a>
@@ -1062,7 +1065,10 @@
             <div class="card">
               <div class="row" style="justify-content:space-between;margin-bottom:12px">
                 <h3 style="margin:0">🎯 簡報筆狀態機控制</h3>
-                <span id="liveCount" class="tag" style="font-size:14px;color:var(--sky)">已參與 0 人</span>
+                <div class="row" style="gap:6px">
+                  <span id="reactionRadar" class="tag" style="font-size:12px" title="觀眾即時表情與理解度回饋">👏 0 · 🔥 0 · 💡 0 · ❓ 0</span>
+                  <span id="liveCount" class="tag" style="font-size:14px;color:var(--sky)">已參與 0 人</span>
+                </div>
               </div>
               <div id="curInfo" style="margin-bottom:14px;font-size:16px;font-weight:700">載入中...</div>
               <div class="row" style="margin-bottom:10px">
@@ -1211,6 +1217,54 @@
     </div>
   </div>
 
+  <!-- AI 講題副駕駛與現場總結 Modal (P1) -->
+  <div id="copilotModal" class="modal-bg" onclick="if(event.target===this)$('copilotModal').classList.remove('show')">
+    <div class="modal-card" style="max-width:700px;width:95vw;max-height:90vh;overflow-y:auto">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <div>
+          <h3 style="margin:0">✨ AI 講題副駕駛（一鍵生簡報 ＆ 現場總結頁）</h3>
+          <div class="muted" style="font-size:12px;margin-top:2px">免裝外部工具，輸入主題直接生成含互動題的完整簡報，或在演講結尾一鍵彙整全場共創洞察！</div>
+        </div>
+        <button type="button" onclick="$('copilotModal').classList.remove('show')" class="ghost xs">關閉</button>
+      </div>
+
+      <div class="card" style="background:#0c1426;margin-bottom:12px">
+        <div style="font-weight:800;font-size:13px;margin-bottom:8px">🚀 1. 一鍵生成整份互動簡報</div>
+        <div class="field"><label>講座主題 *</label><input id="cpTopic" type="text" placeholder="例：用 AI 工具打造高效教學與備課工作流"></div>
+        <div class="grid-2">
+          <div class="field"><label>聽眾對象</label><input id="cpAudience" type="text" value="高中教師與教育夥伴"></div>
+          <div class="field"><label>演講時長（分鐘）</label><input id="cpDuration" type="number" value="60" min="10" max="240"></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>預計頁數</label><input id="cpCount" type="number" value="10" min="5" max="20"></div>
+          <div class="field">
+            <label>視覺主題</label>
+            <select id="cpTheme">
+              <option value="DARK_NEBULA">DARK_NEBULA（深邃星空）</option>
+              <option value="CLEAN_LIGHT">CLEAN_LIGHT（簡約明亮）</option>
+              <option value="WARM_PAPER">WARM_PAPER（暖黃手帳）</option>
+              <option value="TECH_GRID">TECH_GRID（科技網格）</option>
+            </select>
+          </div>
+        </div>
+        <div class="field"><label>補充講綱 / 必提案例（選填）</label><textarea id="cpOutline" rows="3" placeholder="可貼上大綱、重點或想穿插的提問..."></textarea></div>
+        <div class="row" style="justify-content:space-between">
+          <button type="button" id="cpGenDeckBtn" class="primary">✨ 立即生成並套用到畫布</button>
+          <span id="cpMsg" class="muted" style="font-size:12px"></span>
+        </div>
+      </div>
+
+      <div class="card" style="background:#0c1426;margin-bottom:0;border-color:rgba(56,189,248,.4)">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px">🌟 2. 現場「AI 全場共創總結頁」（演講最後 5 分鐘必殺技）</div>
+        <div class="muted" style="font-size:12px;margin-bottom:10px">自動收集本場目前所有投票分佈、迷思答對率、四象限重心、願景樹祝福與彈幕，即時生成一張「全體共創洞察總結頁」插到簡報結尾並切換過去！</div>
+        <div class="row" style="justify-content:space-between">
+          <button type="button" id="cpSummaryBtn" class="sky">✨ 立即生成本場 AI 總結頁</button>
+          <span id="cpSummaryMsg" class="muted" style="font-size:12px"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- AI Agent 串接與安全授權 Modal -->
   <div id="agentModal" class="modal-bg" onclick="if(event.target===this)$('agentModal').classList.remove('show')">
     <div class="modal-card" style="max-width:780px;width:95vw;max-height:90vh;overflow-y:auto">
@@ -1276,6 +1330,7 @@
           <button type="button" id="pvModalUpBtn" class="ghost xs" title="往前移一頁">⬆ 上移</button>
           <button type="button" id="pvModalDownBtn" class="ghost xs" title="往後移一頁">⬇ 下移</button>
           <button type="button" id="pvModalImgBtn" class="ghost xs" title="上傳或更換此頁插圖">🖼 換圖</button>
+          <button type="button" id="pvModalPolishBtn" class="ok xs" title="用 AI 潤飾本頁文案或自動補講者提詞">✨ AI 潤飾</button>
           <button type="button" id="pvModalFullEditBtn" class="sky xs" title="開啟進階欄位（版型、選項、分支、提詞）">⚙ 進階設定</button>
           <button type="button" id="pvModalDelBtn" class="bad xs" title="刪除此頁">🗑 刪除</button>
           <button type="button" onclick="closePreviewEditModal()" class="primary xs">✓ 完成</button>
@@ -3259,6 +3314,12 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
         : '';
 
       $('liveCount').textContent = `已參與 ${state.stats?.totalVotes || 0} 人`;
+      const rr = $('reactionRadar');
+      if (rr) {
+        const rc = state.stats?.reactions || { clap: 0, fire: 0, idea: 0, confused: 0 };
+        rr.textContent = `👏 ${rc.clap || 0} · 🔥 ${rc.fire || 0} · 💡 ${rc.idea || 0} · ❓ ${rc.confused || 0}`;
+        rr.className = (rc.confused || 0) >= 3 ? 'tag warn' : 'tag';
+      }
       $('curSlideMeta').textContent = `#${state.order} · ${state.mode}${state.layout ? ' (' + state.layout + ')' : ''} · ${state.phase}`;
       $('pvSlideTag').textContent = `#${state.order} · ${state.mode}${state.layout ? '/' + state.layout : ''}`;
       $('curInfo').textContent = `[${state.idx + 1}/${state.total}] ${state.title}${state.mode === 'SLIDE' && state.layout === 'BULLETS' ? `（漸進步驟 ${state.subStep}/${state.bullets?.length || 0}）` : ''}`;
@@ -3308,30 +3369,6 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
     }
     setInterval(refresh, 2000);
 
-    // ---------- 樹枝分支跳頁 & n8n 風格垂直流程畫布 ----------
-    let flowZoom = 1;
-    let flowExpanded = false;
-    let flowConnectMode = false;
-    let flowConnectSrcIdx = null;
-    let paletteAfterIdx = -1;
-
-    function applyFlowExpand() {
-      const grid = $('mainGrid');
-      if (flowExpanded) {
-        pvExpanded = false;
-        grid.className = 'grid flow-expanded';
-        $('flowExpandBtn').textContent = '⤡ 收回側欄';
-        $('flowExpandBtn').className = 'warn xs';
-      } else {
-        grid.className = pvExpanded ? 'grid pv-expanded' : 'grid';
-        $('flowExpandBtn').textContent = '⤢ 全寬畫布';
-        $('flowExpandBtn').className = 'sky xs';
-        setTimeout(() => { resizePreviewFrames(); syncPreviewFrames(); }, 30);
-      }
-    }
-
-    $('flowExpandBtn').onclick = () => { flowExpanded = !flowExpanded; applyFlowExpand(); };
-    $('flowAddBlankBtn').onclick = () => insertBlankSlideAt((state?.deckList?.length || 1) - 1);
     $('undoDeckBtn').onclick = async () => {
       try {
         const res = await api('/api/admin/deck-rollback', 'POST', {});
@@ -3342,508 +3379,41 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
       }
     };
 
-    // ---------- AI Agent 串接、Token 管理、MCP 設定與 JSON 匯入 ----------
-    let agentTokensCache = [];
-    function getActiveAgentTokenStr() {
-      return agentTokensCache[0]?.token || '<請先點上方「產生專屬 Token」>';
-    }
-    function buildAgentPromptSnippet() {
-      const tok = getActiveAgentTokenStr();
-      const base = location.origin;
-      return `請先閱讀操作規格：${base}/llms.txt （或 Schema：${base}/api/agent/schema）
-目標系統：StageDeckInteract（房間代碼：${roomId}）
-授權方式：Header 請帶 Authorization: Bearer ${tok}
-操作 API：
-- 讀取現況：GET ${base}/api/admin/state?room=${encodeURIComponent(roomId)}
-- 乾跑驗證：POST ${base}/api/admin/deck-edit?room=${encodeURIComponent(roomId)}（body 加 "dryRun": true）
-- 批量寫入：POST ${base}/api/admin/deck-edit?room=${encodeURIComponent(roomId)}（op: "batchSlides", slides: [...]）
-- 遠端 MCP：POST ${base}/api/mcp（可用 get_deck / validate_deck / replace_deck / upsert_slide / set_branches / rollback_deck）
-如果無法發送 HTTP 請求，請直接輸出標準 JSON 格式 {"config":{...},"slides":[...]}，讓我貼回後台匯入。`;
-    }
-    function buildMcpConfigSnippet() {
-      const tok = getActiveAgentTokenStr();
-      return JSON.stringify({
-        mcpServers: {
-          [`stagedeck-${roomId}`]: {
-            url: `${location.origin}/api/mcp?room=${encodeURIComponent(roomId)}`,
-            headers: {
-              Authorization: `Bearer ${tok}`,
-            },
-          },
-        },
-      }, null, 2);
-    }
-    function renderAgentTokensList() {
-      const box = $('agTokList');
-      if (!box) return;
-      if (!agentTokensCache.length) {
-        box.innerHTML = '<div class="muted">尚未產生此房間的 AI Agent Token。點擊上方「🔑 產生專屬 Token」即可建立單房限時金鑰。</div>';
-      } else {
-        box.innerHTML = agentTokensCache.map((t) => {
-          const exp = new Date(t.expiresAt).toLocaleString();
-          return `<div class="row" style="justify-content:space-between;background:#091022;border:1px solid #24334f;border-radius:8px;padding:6px 10px">
-            <div style="min-width:0;flex:1">
-              <strong>${esc(t.label)}</strong> · <code style="color:#38bdf8">${esc(t.token)}</code>
-              <span class="muted">（到期：${esc(exp)}）</span>
-            </div>
-            <div class="row" style="gap:6px">
-              <button type="button" class="ghost xs" onclick="navigator.clipboard?.writeText('${esc(t.token)}');$('agCopyMsg').textContent='✓ 已複製 Token'">📋 複製</button>
-              <button type="button" class="bad xs" onclick="revokeAgentTok('${esc(t.token)}')">🗑 撤銷</button>
-            </div>
-          </div>`;
-        }).join('');
-      }
-      $('agSnippetBox').value = buildAgentPromptSnippet();
-    }
-    async function refreshAgentTokens() {
-      try {
-        const res = await api('/api/admin/agent-token');
-        agentTokensCache = res.tokens || [];
-      } catch {
-        agentTokensCache = [];
-      }
-      renderAgentTokensList();
-    }
-    async function revokeAgentTok(token) {
-      try {
-        const res = await api('/api/admin/agent-token', 'POST', { op: 'revoke', token });
-        agentTokensCache = res.tokens || [];
-        renderAgentTokensList();
-      } catch (e) {
-        $('agCopyMsg').textContent = '✕ 撤銷失敗：' + e.message;
-      }
-    }
-    $('openAgentModalBtn').onclick = async () => {
-      $('agRoomBadge').textContent = roomId;
-      $('agCopyMsg').textContent = '';
-      $('agJsonMsg').textContent = '';
-      $('agentModal').classList.add('show');
-      await refreshAgentTokens();
+    $('openReportBtn').onclick = () => {
+      const q = `room=${encodeURIComponent(roomId)}&format=html${pwd ? '&token=' + encodeURIComponent(pwd) : ''}`;
+      window.open(`/api/admin/report?${q}`, '_blank');
     };
-    $('agCreateTokBtn').onclick = async () => {
-      try {
-        const res = await api('/api/admin/agent-token', 'POST', {
-          op: 'create',
-          label: $('agTokLabel').value.trim() || 'AI Agent',
-          ttlHours: Number($('agTokTtl').value) || 24,
-        });
-        agentTokensCache = res.tokens || [];
-        renderAgentTokensList();
-        $('agCopyMsg').textContent = '✓ 已產生專屬單房 Agent Token！';
-      } catch (e) {
-        $('agCopyMsg').textContent = '✕ 產生失敗：' + e.message;
-      }
+    $('exportBackupBtn').onclick = () => {
+      const q = `room=${encodeURIComponent(roomId)}${pwd ? '&token=' + encodeURIComponent(pwd) : ''}`;
+      window.open(`/api/admin/export-json?${q}`, '_blank');
     };
-    $('agCopyPromptBtn').onclick = () => {
-      const txt = buildAgentPromptSnippet();
-      $('agSnippetBox').value = txt;
-      navigator.clipboard?.writeText(txt);
-      $('agCopyMsg').textContent = '✓ 已複製「AI 任務指令包」，直接貼給 ChatGPT / Gemini / 任意 Agent 即可！';
+
+    // Thin global shims backed by native ES modules (/js/admin-flow.js, /js/admin-agent.js, /js/admin-copilot.js)
+    function renderN8nFlowCanvas() { return window._sdiFlow?.renderN8nFlowCanvas?.(); }
+    function closeNodePalette() { return window._sdiFlow?.closeNodePalette?.(); }
+    function paletteAddBlank() { return window._sdiFlow?.paletteAddBlank?.(); }
+    function paletteAddPreset(m, l) { return window._sdiFlow?.paletteAddPreset?.(m, l); }
+
+    window._sdiAdminCtx = {
+      $,
+      esc,
+      api,
+      getState: () => state,
+      setState: (s) => { state = s; },
+      getRoomId: () => roomId,
+      ctrl,
+      render,
+      openPreviewEditModal,
+      openEditor,
+      deleteSlide,
+      insertBlankSlideAt,
+      uiPrompt,
+      uiConfirm,
+      getPvExpanded: () => pvExpanded,
+      setPvExpanded: (v) => { pvExpanded = Boolean(v); },
+      resizePreviewFrames,
+      syncPreviewFrames,
     };
-    $('agCopyMcpBtn').onclick = () => {
-      const txt = buildMcpConfigSnippet();
-      $('agSnippetBox').value = txt;
-      navigator.clipboard?.writeText(txt);
-      $('agCopyMsg').textContent = '✓ 已複製「遠端 MCP 設定 JSON」，貼到支援遠端 MCP 的 AI 客戶端即可！';
-    };
-    function parseAgentJsonInput() {
-      const raw = $('agJsonInput').value.trim();
-      if (!raw) throw new Error('請先貼上 JSON 內容');
-      const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-      const parsed = JSON.parse(cleaned);
-      if (Array.isArray(parsed)) return { slides: parsed, config: null };
-      if (Array.isArray(parsed.slides)) return { slides: parsed.slides, config: parsed.config || null };
-      if (Array.isArray(parsed.deck)) return { slides: parsed.deck, config: parsed.config || null };
-      throw new Error('JSON 需為 slides 陣列，或包含 slides / deck 欄位的物件');
-    }
-    $('agDryRunBtn').onclick = async () => {
-      try {
-        const { slides } = parseAgentJsonInput();
-        const res = await api('/api/admin/deck-edit', 'POST', { op: 'batchSlides', slides, dryRun: true });
-        const v = res.validation || {};
-        const warns = (v.warnings || []).length ? `｜⚠ 建議修正：${v.warnings.join('；')}` : '｜無警告';
-        const errs = (v.errors || []).length ? `✕ 錯誤：${v.errors.join('；')}` : `✓ 驗證通過（共 ${res.previewCount} 頁）`;
-        $('agJsonMsg').textContent = `${errs}${warns}`;
-      } catch (e) {
-        $('agJsonMsg').textContent = '✕ JSON 格式錯誤：' + e.message;
-      }
-    };
-    $('agApplyJsonBtn').onclick = async () => {
-      try {
-        const { slides, config } = parseAgentJsonInput();
-        if (config) {
-          await api('/api/admin/deck-edit', 'POST', { op: 'updateConfig', config });
-        }
-        const res = await api('/api/admin/deck-edit', 'POST', {
-          op: 'batchSlides',
-          append: false,
-          sourceLabel: 'AI Agent JSON 匯入',
-          slides,
-        });
-        state = res.state;
-        render();
-        const warns = (res.validation?.warnings || []).length ? `（⚠ ${res.validation.warnings.length} 項提醒）` : '';
-        $('agJsonMsg').textContent = `✓ 已成功套用 ${state.total} 頁！${warns}`;
-      } catch (e) {
-        $('agJsonMsg').textContent = '✕ 套用失敗：' + e.message;
-      }
-    };
-    $('flowZoomInBtn').onclick = () => { flowZoom = Math.min(1.4, Math.round((flowZoom + 0.1) * 10) / 10); updateFlowZoom(); };
-    $('flowZoomOutBtn').onclick = () => { flowZoom = Math.max(0.55, Math.round((flowZoom - 0.1) * 10) / 10); updateFlowZoom(); };
-    $('flowZoomResetBtn').onclick = () => { flowZoom = 1; updateFlowZoom(); $('n8nViewport').scrollTo({ left: 0, top: 0, behavior: 'smooth' }); };
-
-    function updateFlowZoom() {
-      const st = $('n8nStage');
-      if (st) st.style.transform = `scale(${flowZoom})`;
-      $('flowZoomVal').textContent = `${Math.round(flowZoom * 100)}%`;
-    }
-
-    function setFlowConnectMode(active, srcIdx = null) {
-      flowConnectMode = active;
-      flowConnectSrcIdx = srcIdx;
-      const banner = $('n8nConnectBanner');
-      const btn = $('flowConnectBtn');
-      if (!active) {
-        banner.classList.remove('show');
-        btn.className = 'ghost xs';
-        btn.textContent = '🔗 連線分支';
-      } else {
-        banner.classList.add('show');
-        btn.className = 'warn xs';
-        btn.textContent = '🔗 連線中...';
-        if (srcIdx === null) {
-          $('n8nConnectText').textContent = '🔗 連線模式：請點選「起點」頁面節點';
-        } else {
-          const src = state?.deckList?.[srcIdx];
-          $('n8nConnectText').textContent = `🔗 已選起點 #${src?.order || (srcIdx + 1)}「${(src?.title || '').slice(0, 14)}」→ 請點選「目標」頁面節點建立分支`;
-        }
-      }
-      if (state) renderN8nFlowCanvas();
-    }
-    $('flowConnectBtn').onclick = () => setFlowConnectMode(!flowConnectMode, null);
-    $('n8nConnectCancelBtn').onclick = () => setFlowConnectMode(false, null);
-
-    async function completeBranchConnect(srcIdx, targetIdx) {
-      const list = state?.deckList || [];
-      const src = list[srcIdx];
-      const tgt = list[targetIdx];
-      if (!src || !tgt || srcIdx === targetIdx) {
-        setFlowConnectMode(false, null);
-        return;
-      }
-      const defaultLbl = `前往 #${tgt.order}`;
-      const label = await uiPrompt(`建立分支：#${src.order} ➔ #${tgt.order}「${tgt.title}」\n請輸入分支按鈕名稱（留空則用「${defaultLbl}」）：`, defaultLbl, '🔗 建立分支連線');
-      if (label === null) {
-        setFlowConnectMode(false, null);
-        return;
-      }
-      const curBranches = Array.isArray(src.branches) ? src.branches.map(b => ({ ...b })) : [];
-      curBranches.push({
-        optKey: '',
-        label: label.trim() || defaultLbl,
-        targetOrder: Number(tgt.order),
-      });
-      const res = await api('/api/admin/deck-edit', 'POST', {
-        op: 'setBranches',
-        index: srcIdx,
-        branches: curBranches,
-      });
-      state = res.state;
-      setFlowConnectMode(false, null);
-      render();
-    }
-
-    async function removeBranchEdge(srcIdx, branchIdx) {
-      const list = state?.deckList || [];
-      const src = list[srcIdx];
-      if (!src) return;
-      const nextBranches = (src.branches || []).filter((_, i) => i !== branchIdx);
-      const res = await api('/api/admin/deck-edit', 'POST', {
-        op: 'setBranches',
-        index: srcIdx,
-        branches: nextBranches,
-      });
-      state = res.state;
-      render();
-    }
-
-    function openNodePalette(afterIndex, ev) {
-      if (ev) ev.stopPropagation();
-      paletteAfterIdx = afterIndex;
-      const pal = $('n8nPalette');
-      const label = afterIndex < 0 ? '在開頭插入節點' : `在第 #${afterIndex + 1} 頁後方插入節點`;
-      $('n8nPaletteTitle').textContent = `➕ ${label}`;
-      pal.classList.add('show');
-      if (ev && ev.clientX) {
-        const left = Math.min(window.innerWidth - 300, Math.max(12, ev.clientX + 10));
-        const top = Math.min(window.innerHeight - 340, Math.max(12, ev.clientY - 40));
-        pal.style.left = `${left}px`;
-        pal.style.top = `${top}px`;
-      } else {
-        pal.style.left = '50%';
-        pal.style.top = '120px';
-      }
-    }
-    function closeNodePalette() { $('n8nPalette').classList.remove('show'); }
-    async function paletteAddBlank() {
-      closeNodePalette();
-      await insertBlankSlideAt(paletteAfterIdx);
-    }
-    function paletteAddPreset(mode, layout) {
-      closeNodePalette();
-      openEditor({ afterIndex: paletteAfterIdx, presetMode: mode, presetLayout: layout || 'BULLETS' });
-    }
-    document.addEventListener('click', (e) => {
-      const pal = $('n8nPalette');
-      if (pal && pal.classList.contains('show') && !pal.contains(e.target) && !e.target.closest('.n8n-add-btn') && !e.target.closest('.n8n-ghost-add')) {
-        closeNodePalette();
-      }
-    });
-
-    // Canvas drag-to-pan
-    (() => {
-      let panning = false, startX = 0, startY = 0, sl = 0, st = 0;
-      const vp = $('n8nViewport');
-      if (!vp) return;
-      vp.addEventListener('mousedown', (e) => {
-        if (e.target.closest('.n8n-node') || e.target.closest('.n8n-ghost-add') || e.target.closest('.n8n-edge-label')) return;
-        panning = true;
-        vp.classList.add('panning');
-        startX = e.clientX; startY = e.clientY;
-        sl = vp.scrollLeft; st = vp.scrollTop;
-      });
-      window.addEventListener('mousemove', (e) => {
-        if (!panning) return;
-        vp.scrollLeft = sl - (e.clientX - startX);
-        vp.scrollTop = st - (e.clientY - startY);
-      });
-      window.addEventListener('mouseup', () => {
-        if (!panning) return;
-        panning = false;
-        vp.classList.remove('panning');
-      });
-    })();
-
-    function getNodeVisualMeta(item) {
-      if (item.mode === 'BUBBLE') return { icon: '🫧', label: '氣泡投票', color: '#f59e0b' };
-      if (item.mode === 'SPECTRUM') return { icon: '⚖️', label: '天秤光譜', color: '#10b981' };
-      if (item.mode === 'MYTH') return { icon: '⚡', label: '迷思競賽', color: '#ef4444' };
-      if (item.mode === 'QUADRANT') return { icon: '🎯', label: '四象限', color: '#8b5cf6' };
-      if (item.mode === 'TREE') return { icon: '🌳', label: '願景之樹', color: '#22c55e' };
-      if (item.mode === 'DANMAKU') return { icon: '💬', label: '即時彈幕', color: '#ec4899' };
-      const layoutMap = {
-        COVER: { icon: '🎬', label: '封面', color: '#6366f1' },
-        QUOTE: { icon: '❝', label: '金句', color: '#818cf8' },
-        BULLETS: { icon: '📋', label: '條列', color: '#3b82f6' },
-        SPLIT: { icon: '⚖️', label: '雙欄', color: '#0ea5e9' },
-        MEDIA: { icon: '🖼', label: '圖片', color: '#14b8a6' },
-        DIAGRAM: { icon: '📐', label: '圖解', color: '#6366f1' },
-        CHART: { icon: '📊', label: '圖表', color: '#06b6d4' },
-        CARDS: { icon: '🗂', label: '圖卡', color: '#3b82f6' },
-        LINKS: { icon: '🔗', label: '網址', color: '#0ea5e9' },
-        HANDOFF: { icon: '🚀', label: '外部簡報', color: '#f97316' },
-        VIDEO: { icon: '▶️', label: '影片', color: '#ef4444' },
-        EMBED: { icon: '🌐', label: '內嵌網頁', color: '#14b8a6' },
-        GALLERY: { icon: '🎞', label: '相簿輪播', color: '#a855f7' },
-      };
-      return layoutMap[item.layout] || { icon: '📄', label: item.layout || '簡報', color: '#6366f1' };
-    }
-
-    function handleFlowNodeClick(idx) {
-      if (flowConnectMode) {
-        if (flowConnectSrcIdx === null) {
-          setFlowConnectMode(true, idx);
-        } else {
-          completeBranchConnect(flowConnectSrcIdx, idx);
-        }
-        return;
-      }
-      ctrl('goto', { index: idx });
-    }
-
-    function renderN8nFlowCanvas() {
-      const stage = $('n8nStage');
-      if (!stage) return;
-      const list = state?.deckList || [];
-      const NODE_W = 216, NODE_H = 116, COL_GAP = 56, ROW_GAP = 72, PAD_X = 48, PAD_Y = 36;
-
-      // Top-to-bottom n8n-style coordinates:
-      // Main spine flows top->bottom; if a node has >=2 forward branches to distinct targets, fan those targets side-by-side horizontally!
-      const pos = new Array(list.length);
-      const rowByIdx = new Map();
-      const colByIdx = new Map();
-      let curRow = 0;
-      for (let i = 0; i < list.length; i++) {
-        if (!rowByIdx.has(i)) {
-          rowByIdx.set(i, curRow);
-          colByIdx.set(i, 0);
-          curRow++;
-        } else {
-          curRow = Math.max(curRow, rowByIdx.get(i) + 1);
-        }
-        const brs = list[i].branches || [];
-        if (brs.length >= 2) {
-          const forwardTargets = [];
-          for (const b of brs) {
-            const tIdx = list.findIndex(s => Number(s.order) === Number(b.targetOrder));
-            if (tIdx > i && !forwardTargets.includes(tIdx) && !rowByIdx.has(tIdx)) {
-              forwardTargets.push(tIdx);
-            }
-          }
-          if (forwardTargets.length >= 2) {
-            const branchRow = rowByIdx.get(i) + 1;
-            forwardTargets.forEach((tIdx, lane) => {
-              rowByIdx.set(tIdx, branchRow);
-              colByIdx.set(tIdx, lane);
-            });
-            curRow = Math.max(curRow, branchRow + 1);
-          }
-        }
-      }
-
-      // Compute viewport width to center single-column flows nicely
-      const vpW = $('n8nViewport')?.clientWidth || 560;
-      let maxCol = 0;
-      for (let i = 0; i < list.length; i++) maxCol = Math.max(maxCol, colByIdx.get(i) || 0);
-      const contentW = (maxCol + 1) * NODE_W + maxCol * COL_GAP;
-      const startX = Math.max(PAD_X, Math.round((vpW - contentW) / 2));
-
-      let maxX = 0, maxY = 0;
-      for (let i = 0; i < list.length; i++) {
-        const c = colByIdx.get(i) || 0;
-        const r = rowByIdx.get(i) || 0;
-        const x = startX + c * (NODE_W + COL_GAP);
-        const y = PAD_Y + r * (NODE_H + ROW_GAP);
-        pos[i] = { x, y, col: c, row: r };
-        maxX = Math.max(maxX, x + NODE_W);
-        maxY = Math.max(maxY, y + NODE_H);
-      }
-
-      const ghostX = list.length ? pos[list.length - 1].x : startX;
-      const ghostY = list.length ? maxY + ROW_GAP : PAD_Y;
-      const canvasW = Math.max(vpW - 4, maxX + 160);
-      const canvasH = Math.max(460, ghostY + 120);
-
-      stage.style.width = `${canvasW}px`;
-      stage.style.height = `${canvasH}px`;
-
-      // Build SVG edges (top-to-bottom)
-      const svgPaths = [];
-      const edgeLabels = [];
-
-      // Sequential edges (i -> i+1) unless already covered by a branch from i to i+1
-      for (let i = 0; i < list.length - 1; i++) {
-        const nextOrder = Number(list[i + 1].order);
-        const hasExplicitToNext = (list[i].branches || []).some(b => Number(b.targetOrder) === nextOrder);
-        if (hasExplicitToNext) continue;
-        const a = pos[i], b = pos[i + 1];
-        const x1 = a.x + NODE_W / 2, y1 = a.y + NODE_H;
-        const x2 = b.x + NODE_W / 2, y2 = b.y;
-        const dy = Math.max(36, Math.abs(y2 - y1) * 0.48);
-        const d = y2 >= y1
-          ? `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`
-          : `M ${x1} ${y1} C ${x1 + 90} ${y1 + 50}, ${x2 + 90} ${y2 - 50}, ${x2} ${y2}`;
-        svgPaths.push(`<path class="n8n-edge-seq" d="${d}" marker-end="url(#n8nArrowSeq)"></path>`);
-      }
-
-      // Branch edges (dashed glowing bezier + pill label with remove button)
-      for (let i = 0; i < list.length; i++) {
-        const brs = list[i].branches || [];
-        brs.forEach((br, bIdx) => {
-          const tIdx = list.findIndex(s => Number(s.order) === Number(br.targetOrder));
-          if (tIdx < 0) return;
-          const a = pos[i], b = pos[tIdx];
-          const x1 = a.x + NODE_W / 2 + (bIdx - (brs.length - 1) / 2) * 18;
-          const y1 = a.y + NODE_H;
-          const x2 = b.x + NODE_W / 2;
-          const y2 = b.y;
-          let d, lx, ly;
-          if (y2 > y1 + 10) {
-            const dy = Math.max(42, (y2 - y1) * 0.45);
-            const skipSameCol = a.col === b.col && Math.abs(b.row - a.row) > 1;
-            const archX = skipSameCol ? (NODE_W / 2 + 54 + bIdx * 24) : 0;
-            d = `M ${x1} ${y1} C ${x1 + archX} ${y1 + dy}, ${x2 + archX} ${y2 - dy}, ${x2} ${y2}`;
-            lx = (x1 + x2) / 2 + archX * 0.78;
-            ly = (y1 + y2) / 2;
-          } else {
-            // Backward loop or same-row branch: arch smoothly to the right
-            const rightX = Math.max(a.x, b.x) + NODE_W + 56 + bIdx * 26;
-            d = `M ${x1} ${y1} C ${rightX} ${y1 + 40}, ${rightX} ${y2 - 40}, ${x2} ${y2}`;
-            lx = rightX - 6;
-            ly = (y1 + y2) / 2;
-          }
-          svgPaths.push(`<path class="n8n-edge-branch" d="${d}" marker-end="url(#n8nArrowBr)"></path>`);
-          edgeLabels.push(`
-            <div class="n8n-edge-label" style="left:${Math.round(lx)}px;top:${Math.round(ly)}px" title="點 ✕ 移除此分支連線">
-              <span>${esc(br.label || ('#' + br.targetOrder))}</span>
-              <button type="button" onclick="event.stopPropagation();removeBranchEdge(${i},${bIdx})">✕</button>
-            </div>`);
-        });
-      }
-
-      const nodesHtml = list.map((item, idx) => {
-        const p = pos[idx];
-        const meta = getNodeVisualMeta(item);
-        const isActive = item.index === state.idx;
-        const isSrc = flowConnectMode && flowConnectSrcIdx === idx;
-        const isTgt = flowConnectMode && flowConnectSrcIdx !== null && flowConnectSrcIdx !== idx;
-        const detail = item.mode === 'SLIDE'
-          ? (item.bulletsCount ? `${item.bulletsCount} 點條列` : (item.mediaUrl ? '含圖片' : '簡報頁'))
-          : `${item.options?.length || 0} 個選項`;
-        return `
-          <div class="n8n-node ${isActive ? 'active' : ''} ${isSrc ? 'connect-src' : ''} ${isTgt ? 'connect-target' : ''}"
-            style="left:${p.x}px;top:${p.y}px"
-            onclick="handleFlowNodeClick(${idx})"
-            ondblclick="event.stopPropagation();openPreviewEditModal(${idx})">
-            <div class="n8n-node-bar" style="background:${meta.color}"></div>
-            <div class="n8n-port in"></div>
-            <div class="n8n-port out"></div>
-            <button type="button" class="n8n-add-btn" title="在此節點後方插入新頁面或互動題" onclick="openNodePalette(${idx}, event)">＋</button>
-            <div class="n8n-node-head">
-              <div class="n8n-node-badge">
-                <span class="tag" style="margin:0;padding:1px 6px">#${item.order}</span>
-                <span>${meta.icon} ${esc(meta.label)}</span>
-              </div>
-              <div class="n8n-node-actions">
-                <button type="button" title="跳出預覽視窗直接編輯" onclick="event.stopPropagation();openPreviewEditModal(${idx})">✏️</button>
-                <button type="button" title="從此頁拉出分支連線" onclick="event.stopPropagation();setFlowConnectMode(true,${idx})">🔗</button>
-                <button type="button" class="del" title="刪除此頁" onclick="event.stopPropagation();deleteSlide(${idx})">🗑</button>
-              </div>
-            </div>
-            <div class="n8n-node-body">
-              <div class="n8n-node-title">${esc(item.title || '未命名頁面')}</div>
-              <div class="n8n-node-meta">
-                <span>${detail}${item.branches?.length ? ` · 🌿${item.branches.length}` : ''}</span>
-                ${isActive ? '<span style="color:#38bdf8;font-weight:800">● LIVE</span>' : ''}
-              </div>
-            </div>
-          </div>`;
-      }).join('');
-
-      const ghostHtml = `
-        <button type="button" class="n8n-ghost-add" style="left:${ghostX}px;top:${ghostY}px" onclick="openNodePalette(${list.length - 1}, event)">
-          <span style="font-size:24px;line-height:1">＋</span>
-          <span>新增下一頁</span>
-        </button>`;
-
-      stage.innerHTML = `
-        <svg class="n8n-svg" width="${canvasW}" height="${canvasH}">
-          <defs>
-            <marker id="n8nArrowSeq" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"></path>
-            </marker>
-            <marker id="n8nArrowBr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"></path>
-            </marker>
-          </defs>
-          ${svgPaths.join('')}
-        </svg>
-        ${edgeLabels.join('')}
-        ${nodesHtml}
-        ${ghostHtml}
-      `;
-      updateFlowZoom();
-    }
 
     function jumpToOrder(targetOrder) {
       const list = state?.deckList || [];
@@ -3985,6 +3555,18 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
       };
       try { adminRecog.start(); } catch { }
     };
+  </script>
+  <script type="module">
+    import { initAdminFlow } from '/js/admin-flow.js';
+    import { initAdminAgent } from '/js/admin-agent.js';
+    import { initAdminCopilot } from '/js/admin-copilot.js';
+    const ctx = window._sdiAdminCtx;
+    if (ctx) {
+      window._sdiFlow = initAdminFlow(ctx);
+      initAdminAgent(ctx);
+      initAdminCopilot(ctx);
+      if (ctx.getState()) window._sdiFlow.renderN8nFlowCanvas();
+    }
   </script>
 </body>
 

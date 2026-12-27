@@ -733,6 +733,93 @@ async function runTests() {
     });
     assert.equal(afterRevoke.status, 401, 'Revoked agent token must be rejected');
 
+    // Verify P0: stable targetSlideId branch remapping on insert/reorder, report export (json/md/html), and .stagedeck.json backup
+    const p0Batch = await (await fetch(`${base}/api/admin/deck-edit?room=p0room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({
+        op: 'batchSlides',
+        slides: [
+          { mode: 'BUBBLE', title: '分岐投票', opt_1: 'A', opt_2: 'B', branches: [{ optKey: 'opt_1', label: '跳至結尾', targetOrder: 3 }] },
+          { mode: 'SLIDE', layout: 'BULLETS', title: '中間頁', body: 'A|B' },
+          { mode: 'SLIDE', layout: 'COVER', title: '目標結尾頁' },
+        ],
+      }),
+    })).json();
+    assert.equal(p0Batch.ok, true);
+    const targetId = p0Batch.state.deckList[2].id;
+    assert.equal(p0Batch.state.deckList[0].branches[0].targetSlideId, targetId);
+    // Insert a new slide after index 0 -> target slide shifts from #3 to #4, branch should auto-remap to #4!
+    const p0Ins = await (await fetch(`${base}/api/admin/deck-edit?room=p0room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'upsert', afterIndex: 0, slideData: { mode: 'SLIDE', layout: 'BULLETS', title: '新插入頁' } }),
+    })).json();
+    assert.equal(p0Ins.state.deckList[0].branches[0].targetOrder, 4, 'Branch targetOrder should auto-remap from 3 to 4 after insertion');
+    assert.equal(p0Ins.state.deckList[0].branches[0].targetSlideId, targetId);
+
+    const [repJson, repMd, repHtml, backupJson] = await Promise.all([
+      fetch(`${base}/api/admin/report?room=p0room&format=json`, { headers: { 'x-admin-password': ctx.adminPassword } }).then((r) => r.json()),
+      fetch(`${base}/api/admin/report?room=p0room&format=md`, { headers: { 'x-admin-password': ctx.adminPassword } }).then((r) => r.text()),
+      fetch(`${base}/api/admin/report?room=p0room&format=html`, { headers: { 'x-admin-password': ctx.adminPassword } }).then((r) => r.text()),
+      fetch(`${base}/api/admin/export-json?room=p0room`, { headers: { 'x-admin-password': ctx.adminPassword } }).then((r) => r.json()),
+    ]);
+    assert.equal(repJson.ok, true);
+    assert.equal(repJson.report.totalSlides, 4);
+    assert.ok(repMd.includes('會後互動洞察報告'));
+    assert.ok(repHtml.includes('<!doctype html>'));
+    assert.equal(backupJson.format, 'stagedeck-v2');
+    assert.equal(backupJson.deck.length, 4);
+
+    // Verify P1: AI Lecture Copilot (fallback) & Live AI Summary Slide
+    const aiGen = await (await fetch(`${base}/api/admin/ai-generate-deck?room=p1room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ topic: 'AI 教學實戰', audience: '高中教師', slideCount: 6, apply: true }),
+    })).json();
+    assert.equal(aiGen.ok, true);
+    assert.equal(aiGen.state.total, 6);
+
+    const aiSum = await (await fetch(`${base}/api/admin/ai-summary-slide?room=p1room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({}),
+    })).json();
+    assert.equal(aiSum.ok, true);
+    assert.equal(aiSum.state.total, 7, 'AI summary slide should be appended to deck');
+
+    // Verify P2: Live Audience Reactions + Drag Reorder & Duplicate
+    const reactRes = await (await fetch(`${base}/api/reaction?room=p0room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: 'p0room', emoji: 'confused', uuid: 'u_react_1' }),
+    })).json();
+    assert.equal(reactRes.ok, true);
+    const p0Stage = await (await fetch(`${base}/api/stage-state?room=p0room`)).json();
+    assert.equal(p0Stage.stats.reactions.confused, 1);
+    assert.ok(p0Stage.stats.recentReactions.length >= 1);
+
+    const dupRes = await (await fetch(`${base}/api/admin/deck-edit?room=p0room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'duplicate', index: 1 }),
+    })).json();
+    assert.equal(dupRes.state.total, 5);
+    const reordRes = await (await fetch(`${base}/api/admin/deck-edit?room=p0room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-password': ctx.adminPassword },
+      body: JSON.stringify({ op: 'reorder', fromIndex: 4, toIndex: 1 }),
+    })).json();
+    assert.equal(reordRes.state.deckList[1].id, targetId, 'Reorder should move slide to index 1');
+    assert.equal(reordRes.state.deckList[0].branches[0].targetOrder, 2, 'Branch should remap to #2 after reorder');
+
+    // Verify P3: Native ES Modules served cleanly over HTTP
+    for (const modPath of ['/js/admin-flow.js', '/js/admin-agent.js', '/js/admin-copilot.js']) {
+      const mRes = await fetch(`${base}${modPath}`);
+      assert.equal(mRes.status, 200, `${modPath} should return HTTP 200`);
+      assert.ok((mRes.headers.get('content-type') || '').includes('javascript'));
+    }
+
     // Verify sea preset static PDF assets & room state over HTTP
     for (const asset of ['/assets/sea-cover-1.webp', '/assets/sea-warmup-2.webp']) {
       const aRes = await fetch(`${base}${asset}`);

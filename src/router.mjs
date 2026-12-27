@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import { deckToCsvText, listPresets, loadDeckFromCsvTexts, loadDeckPackage, loadPreset, VALID_LAYOUTS, VALID_MODES, VALID_THEMES } from './sheets.mjs';
 import { createRoomStore, previewMutateDeck, sanitizeRoomId, validateDeck } from './store.mjs';
 import { generateBatchImagePrompts, generateSlideIllustration, saveDataUrlImage } from './media.mjs';
+import { generateDeckWithAI, generateSummarySlideFromReport, polishSlideWithAI } from './ai.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -392,6 +393,93 @@ export async function createAppContext() {
     },
   ];
 
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function formatReportMarkdown(report) {
+    const lines = [
+      `# 📊 會後互動洞察報告 — ${report.config?.event_title || report.roomId}`,
+      report.config?.event_subtitle ? `> ${report.config.event_subtitle}` : '',
+      `- 房間代碼：\`${report.roomId}\``,
+      `- 產出時間：${report.generatedAt}`,
+      `- 總頁數：${report.totalSlides} 頁（含 ${report.interactiveSlides} 題互動）`,
+      `- 累計互動次數：${report.totalInteractions} 次`,
+      '',
+    ].filter((x) => x !== null);
+    for (const it of report.items || []) {
+      lines.push(`## #${it.order} [${it.mode}] ${it.title}`);
+      lines.push(`- 參與次數：${it.totalVotes}`);
+      if (it.mythAccuracyPct !== null) lines.push(`- 答對率：${it.mythAccuracyPct}%`);
+      if (it.avgSpectrum !== null) lines.push(`- 平均光譜傾向：${it.avgSpectrum} / 100`);
+      if (it.avgX !== null) lines.push(`- 四象限平均重心：X = ${it.avgX}, Y = ${it.avgY}`);
+      for (const o of it.options || []) {
+        lines.push(`  - ${o.isCorrect ? '✅ ' : ''}${o.label}：${o.count} 票 (${o.pct}%)`);
+      }
+      if (it.blessings?.length) {
+        lines.push(`- 願景祝福精選（共 ${it.blessings.length} 則）：${it.blessings.slice(0, 20).join('、')}`);
+      }
+      if (it.messages?.length) {
+        lines.push(`- 現場彈幕精選（共 ${it.messages.length} 則）：`);
+        for (const m of it.messages.slice(0, 20)) lines.push(`  - [${m.tag}] ${m.text}`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+
+  function formatReportHtml(report) {
+    const cards = (report.items || []).map((it) => {
+      const bars = (it.options || []).map((o) => `
+        <div style="margin:6px 0">
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px">
+            <span>${o.isCorrect ? '✅ ' : ''}${escapeHtml(o.label)}</span>
+            <strong>${o.count} 票 (${o.pct}%)</strong>
+          </div>
+          <div style="height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden">
+            <div style="height:100%;width:${Math.min(100, o.pct)}%;background:${o.isCorrect ? '#16a34a' : '#4f46e5'}"></div>
+          </div>
+        </div>`).join('');
+      const meta = [
+        `參與 ${it.totalVotes} 次`,
+        it.mythAccuracyPct !== null ? `答對率 ${it.mythAccuracyPct}%` : '',
+        it.avgSpectrum !== null ? `平均傾向 ${it.avgSpectrum}/100` : '',
+        it.avgX !== null ? `平均重心 (${it.avgX}, ${it.avgY})` : '',
+      ].filter(Boolean).join(' · ');
+      const tags = it.blessings?.length
+        ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${it.blessings.slice(0, 30).map((b) => `<span style="background:#eff6ff;color:#1d4ed8;padding:3px 9px;border-radius:999px;font-size:12px">${escapeHtml(b)}</span>`).join('')}</div>`
+        : '';
+      const msgs = it.messages?.length
+        ? `<ul style="margin:8px 0 0;padding-left:18px;font-size:13px;color:#334155">${it.messages.slice(0, 25).map((m) => `<li><strong>[${escapeHtml(m.tag)}]</strong> ${escapeHtml(m.text)}</li>`).join('')}</ul>`
+        : '';
+      return `<section style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <h3 style="margin:0;font-size:17px">#${it.order} [${escapeHtml(it.mode)}] ${escapeHtml(it.title)}</h3>
+          <span style="font-size:12px;color:#475569;background:#f1f5f9;padding:3px 10px;border-radius:999px">${escapeHtml(meta)}</span>
+        </div>
+        ${bars}${tags}${msgs}
+      </section>`;
+    }).join('');
+    return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>會後互動報告 — ${escapeHtml(report.config?.event_title || report.roomId)}</title></head>
+<body style="font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:28px">
+  <div style="max-width:880px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px">
+      <div>
+        <h1 style="margin:0 0 6px;font-size:26px">📊 ${escapeHtml(report.config?.event_title || report.roomId)}</h1>
+        <div style="color:#64748b;font-size:14px">${escapeHtml(report.config?.event_subtitle || '')} ｜ 房間：${escapeHtml(report.roomId)} ｜ ${escapeHtml(report.generatedAt.slice(0, 19).replace('T', ' '))}</div>
+      </div>
+      <button onclick="window.print()" style="padding:8px 16px;border-radius:10px;border:none;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer">🖨 列印 / 另存 PDF</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px"><div style="font-size:12px;color:#64748b">總頁數</div><div style="font-size:24px;font-weight:800">${report.totalSlides}</div></div>
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px"><div style="font-size:12px;color:#64748b">互動題數</div><div style="font-size:24px;font-weight:800">${report.interactiveSlides}</div></div>
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px"><div style="font-size:12px;color:#64748b">累計互動次數</div><div style="font-size:24px;font-weight:800;color:#4f46e5">${report.totalInteractions}</div></div>
+    </div>
+    ${cards || '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;text-align:center;color:#64748b">本場尚無互動題目紀錄</div>'}
+  </div>
+</body></html>`;
+  }
+
   function buildPreviewUrls(origin, targetRoom) {
     const q = encodeURIComponent(targetRoom);
     return {
@@ -485,19 +573,20 @@ export async function createAppContext() {
         return;
       }
 
-      // Static assets & local uploads
-      if (req.method === 'GET' && (pathname.startsWith('/assets/') || pathname.startsWith('/uploads/'))) {
+      // Static assets, JS modules & local uploads
+      if (req.method === 'GET' && (pathname.startsWith('/assets/') || pathname.startsWith('/uploads/') || pathname.startsWith('/js/'))) {
         const rel = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
         const filePath = path.join(PUBLIC_DIR, rel);
         if (filePath.startsWith(PUBLIC_DIR) && fs.existsSync(filePath)) {
           const ext = path.extname(filePath).toLowerCase();
           const mime =
-            ext === '.svg' ? 'image/svg+xml' :
-              ext === '.png' ? 'image/png' :
-                ext === '.webp' ? 'image/webp' :
-                  (ext === '.jpg' || ext === '.jpeg') ? 'image/jpeg' :
-                    'application/octet-stream';
-          res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=3600' });
+            ext === '.js' || ext === '.mjs' ? 'application/javascript; charset=utf-8' :
+              ext === '.svg' ? 'image/svg+xml' :
+                ext === '.png' ? 'image/png' :
+                  ext === '.webp' ? 'image/webp' :
+                    (ext === '.jpg' || ext === '.jpeg') ? 'image/jpeg' :
+                      'application/octet-stream';
+          res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': ext === '.js' || ext === '.mjs' ? 'no-cache' : 'public, max-age=3600' });
           res.end(fs.readFileSync(filePath));
           return;
         }
@@ -624,6 +713,14 @@ export async function createAppContext() {
         const body = await readJsonBody(req);
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
         const result = await store.submitVote(targetRoom, body);
+        return sendJson(res, result.ok ? 200 : 400, result);
+      }
+
+      // Live audience emoji reactions (clap / fire / idea / confused)
+      if (req.method === 'POST' && pathname === '/api/reaction') {
+        const body = await readJsonBody(req);
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const result = await store.submitReaction(targetRoom, body);
         return sendJson(res, result.ok ? 200 : 400, result);
       }
 
@@ -968,6 +1065,100 @@ export async function createAppContext() {
         });
       }
 
+      // Admin AI Lecture Copilot: Generate Full Interactive Deck
+      if (req.method === 'POST' && pathname === '/api/admin/ai-generate-deck') {
+        const body = await readJsonBody(req, 524288);
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
+        const generated = await generateDeckWithAI({
+          apiKey,
+          topic: body.topic,
+          audience: body.audience,
+          durationMin: body.durationMin,
+          outline: body.outline,
+          slideCount: body.slideCount,
+          bgTheme: body.bgTheme,
+        });
+        if (body.apply !== false) {
+          if (generated.config) await store.updateConfig(targetRoom, generated.config);
+          await store.mutateDeck(targetRoom, {
+            op: 'batchSlides',
+            append: false,
+            sourceLabel: generated.fallback ? 'AI 副駕駛範本生成' : `AI 副駕駛 (${generated.model})`,
+            slides: generated.slides,
+          });
+        }
+        const nextState = await store.getAdminState(targetRoom);
+        return sendJson(res, 200, {
+          ok: true,
+          model: generated.model,
+          fallback: generated.fallback,
+          validation: validateDeck(nextState.deckList || [], generated.slides),
+          state: nextState,
+        });
+      }
+
+      // Admin AI Copilot: Polish Single Slide
+      if (req.method === 'POST' && pathname === '/api/admin/ai-polish-slide') {
+        const body = await readJsonBody(req);
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const curState = await store.getAdminState(targetRoom);
+        const idx = Number.isInteger(Number(body.index)) ? Number(body.index) : curState.idx;
+        const slide = curState.deckList?.[idx];
+        if (!slide) return sendJson(res, 404, { ok: false, message: '找不到目標頁面' });
+        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
+        const polished = await polishSlideWithAI({
+          apiKey,
+          slide,
+          instruction: body.instruction || '潤飾得更精煉生動，並補上講者提詞',
+        });
+        await store.mutateDeck(targetRoom, {
+          op: 'upsert',
+          replaceIndex: idx,
+          slideData: polished.slideData,
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          model: polished.model,
+          fallback: polished.fallback,
+          state: await store.getAdminState(targetRoom),
+        });
+      }
+
+      // Admin Live AI Summary Slide (aggregates all live votes/danmaku/blessings into a closing insight slide)
+      if (req.method === 'POST' && pathname === '/api/admin/ai-summary-slide') {
+        const body = await readJsonBody(req);
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const report = await store.getSessionReport(targetRoom);
+        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
+        const summary = await generateSummarySlideFromReport({ apiKey, report });
+        const curState = await store.getAdminState(targetRoom);
+        await store.mutateDeck(targetRoom, {
+          op: 'upsert',
+          afterIndex: Math.max(-1, (curState.deckList?.length || 1) - 1),
+          jumpToNew: true,
+          slideData: summary.slideData,
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          model: summary.model,
+          fallback: summary.fallback,
+          state: await store.getAdminState(targetRoom),
+        });
+      }
+
       // Admin Visual Deck Editor (upsert, move, delete, batchSlides, resetBlank, setBranches, updateConfig) + dryRun validation
       if (req.method === 'POST' && pathname === '/api/admin/deck-edit') {
         const body = await readJsonBody(req, 2097152);
@@ -1207,7 +1398,7 @@ export async function createAppContext() {
 
       // Admin Export current deck as CSV
       if (req.method === 'GET' && pathname === '/api/admin/export-csv') {
-        const auth = await getAuthRole(req, null, roomId);
+        const auth = await getAuthRole(req, null, roomId, reqUrl);
         if (!auth.ok) {
           return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
@@ -1219,6 +1410,52 @@ export async function createAppContext() {
         });
         res.end(csv);
         return;
+      }
+
+      // Admin Export single-file .stagedeck.json backup (config + deck + stable targetSlideId branches)
+      if (req.method === 'GET' && pathname === '/api/admin/export-json') {
+        const auth = await getAuthRole(req, null, roomId, reqUrl);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const st = await store.getAdminState(roomId);
+        const backup = {
+          format: 'stagedeck-v2',
+          exportedAt: new Date().toISOString(),
+          roomId,
+          config: st.config,
+          deck: st.deckList || [],
+        };
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': `attachment; filename="stagedeck-${roomId}-${new Date().toISOString().slice(0, 10)}.stagedeck.json"`,
+        });
+        res.end(JSON.stringify(backup, null, 2));
+        return;
+      }
+
+      // Admin Post-Session Interactive Report (json | md | html)
+      if (req.method === 'GET' && pathname === '/api/admin/report') {
+        const auth = await getAuthRole(req, null, roomId, reqUrl);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const report = await store.getSessionReport(roomId);
+        const fmt = String(reqUrl.searchParams.get('format') || 'json').toLowerCase();
+        if (fmt === 'html') {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(formatReportHtml(report));
+          return;
+        }
+        if (fmt === 'md' || fmt === 'markdown') {
+          res.writeHead(200, {
+            'Content-Type': 'text/markdown; charset=utf-8',
+            'Content-Disposition': `attachment; filename="report-${roomId}.md"`,
+          });
+          res.end(formatReportMarkdown(report));
+          return;
+        }
+        return sendJson(res, 200, { ok: true, report });
       }
 
       res.writeHead(404);

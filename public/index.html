@@ -3578,6 +3578,9 @@
       state = next;
       offlineMode = false;
       document.getElementById('offlinePill').style.display = 'none';
+      if (next?.stats?.recentReactions?.length) {
+        spawnReactionParticles(next.stats.recentReactions);
+      }
       try { localStorage.setItem('sdi_cached_stage_' + roomId, JSON.stringify(next)); } catch { }
       applyTheme(next.config);
       preloadMedia(next.mediaUrls);
@@ -3795,6 +3798,37 @@
     function toggleFullscreen() {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
       else document.exitFullscreen?.();
+    }
+
+    const seenReactionIds = new Set();
+    const REACTION_CHAR = { clap: '👏', fire: '🔥', idea: '💡', confused: '❓' };
+    function spawnReactionParticles(list) {
+      let layer = document.getElementById('reactionFloatLayer');
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.id = 'reactionFloatLayer';
+        layer.style.cssText = 'position:fixed;right:24px;bottom:74px;width:160px;height:360px;pointer-events:none;z-index:85;overflow:visible;';
+        document.body.appendChild(layer);
+        const st = document.createElement('style');
+        st.textContent = '@keyframes sdiReactFloat{0%{opacity:0;transform:translateY(0) scale(.7)}15%{opacity:1;transform:translateY(-28px) scale(1.15)}100%{opacity:0;transform:translateY(-290px) scale(.9)}}';
+        document.head.appendChild(st);
+      }
+      const now = Date.now();
+      for (const r of list || []) {
+        if (!r?.id || seenReactionIds.has(r.id)) continue;
+        seenReactionIds.add(r.id);
+        if (seenReactionIds.size > 200) {
+          const first = seenReactionIds.values().next().value;
+          seenReactionIds.delete(first);
+        }
+        if (now - (r.ts || 0) > 12000) continue;
+        const el = document.createElement('div');
+        el.textContent = REACTION_CHAR[r.emoji] || '✨';
+        const rx = Math.round(10 + Math.random() * 110);
+        el.style.cssText = `position:absolute;bottom:0;left:${rx}px;font-size:34px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.4));animation:sdiReactFloat 2.4s ease-out forwards;`;
+        layer.appendChild(el);
+        setTimeout(() => el.remove(), 2500);
+      }
     }
 
     // Presenter Remote & Keyboard State Machine

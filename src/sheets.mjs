@@ -532,8 +532,9 @@ export function parseBranches(raw) {
         optKey: String(b?.optKey || '').trim(),
         label: String(b?.label || '').trim(),
         targetOrder: Number.parseInt(b?.targetOrder, 10) || 0,
+        targetSlideId: String(b?.targetSlideId || '').trim(),
       }))
-      .filter((b) => b.targetOrder > 0);
+      .filter((b) => b.targetOrder > 0 || Boolean(b.targetSlideId));
   }
   const str = String(raw || '').trim();
   if (!str) return [];

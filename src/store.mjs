@@ -33,6 +33,8 @@ export function getInitialPhaseForSlide(slide) {
   return 'VOTING';
 }
 
+const VALID_REACTIONS = new Set(['clap', 'fire', 'idea', 'confused']);
+
 function createResponseBucket(slide) {
   const counts = {};
   for (const opt of slide.options || []) {
@@ -50,6 +52,9 @@ function createResponseBucket(slide) {
     messages: [],
     spotlightId: null,
     lastDanmakuByUuid: new Map(),
+    reactions: { clap: 0, fire: 0, idea: 0, confused: 0 },
+    recentReactions: [],
+    lastReactByUuid: new Map(),
   };
 }
 
@@ -158,7 +163,14 @@ function createBlankSlide(order = 1, title = '', subtitle = '') {
 }
 
 function mutateDeckArray(currentDeck, opPayload) {
-  const next = currentDeck.slice();
+  // Bind any order-only branches to stable targetSlideId before mutating
+  const next = currentDeck.map((s) => ({
+    ...s,
+    branches: (s.branches || []).map((b) => ({
+      ...b,
+      targetSlideId: b.targetSlideId || currentDeck[(Number(b.targetOrder) || 0) - 1]?.id || '',
+    })),
+  }));
   const { op } = opPayload;
 
   if (op === 'upsert') {
@@ -182,6 +194,27 @@ function mutateDeckArray(currentDeck, opPayload) {
     const target = idx + dir;
     if (idx >= 0 && idx < next.length && target >= 0 && target < next.length) {
       [next[idx], next[target]] = [next[target], next[idx]];
+    }
+  } else if (op === 'reorder') {
+    const fromIdx = Number(opPayload.fromIndex);
+    const toIdx = Number(opPayload.toIndex);
+    if (fromIdx >= 0 && fromIdx < next.length && toIdx >= 0 && toIdx < next.length && fromIdx !== toIdx) {
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+    }
+  } else if (op === 'duplicate') {
+    const idx = Number(opPayload.index);
+    if (idx >= 0 && idx < next.length) {
+      const src = next[idx];
+      const copy = toBuildArgs(
+        {
+          ...src,
+          title: `${src.title} (複製)`,
+        },
+        idx + 2,
+        Date.now() % 100000 + 7
+      );
+      next.splice(idx + 1, 0, copy);
     }
   } else if (op === 'delete') {
     const idx = Number(opPayload.index);
@@ -250,7 +283,20 @@ function mutateDeckArray(currentDeck, opPayload) {
     throw new Error('不支援的編排操作');
   }
 
-  return next.map((s, i) => ({ ...s, order: i + 1 }));
+  // Renumber orders and remap branches via stable targetSlideId
+  const orderById = new Map();
+  next.forEach((s, i) => orderById.set(s.id, i + 1));
+  return next.map((s, i) => ({
+    ...s,
+    order: i + 1,
+    branches: (s.branches || []).map((b) => {
+      if (b.targetSlideId && orderById.has(b.targetSlideId)) {
+        return { ...b, targetOrder: orderById.get(b.targetSlideId) };
+      }
+      const fallbackSlide = next[(Number(b.targetOrder) || 0) - 1];
+      return { ...b, targetSlideId: fallbackSlide?.id || b.targetSlideId || '' };
+    }),
+  }));
 }
 
 export function validateDeck(deck, rawSlides = null) {
@@ -351,6 +397,8 @@ function describeOpLabel(opPayload) {
     upsert: '新增／編輯頁面前',
     delete: '刪除頁面前',
     move: '移動頁面順序前',
+    reorder: '拖曳調整順序前',
+    duplicate: '複製頁面前',
     setBranches: '修改分支連線前',
     setSlideMedia: '更換頁面圖片前',
     batchSlideMedia: '批量配圖前',
@@ -833,6 +881,30 @@ export class MemoryRoomStore {
     return { ok: false, code: 'UNSUPPORTED', message: '不支援的互動模式' };
   }
 
+  async submitReaction(roomId, { emoji, uuid }) {
+    const key = String(emoji || '').trim().toLowerCase();
+    if (!VALID_REACTIONS.has(key)) {
+      return { ok: false, code: 'INVALID_REACTION', message: '不支援的表情回饋' };
+    }
+    const room = this._ensureRoom(roomId);
+    const cur = room.deck[room.session.currentIndex];
+    if (!cur) return { ok: false, code: 'NO_SLIDE', message: '目前無頁面' };
+    const b = this._getBucket(room, cur);
+    const cleanUuid = String(uuid || 'anon').trim().slice(0, 64);
+    const now = Date.now();
+    const last = b.lastReactByUuid.get(cleanUuid) || 0;
+    if (now - last < 800) {
+      return { ok: false, code: 'RATE_LIMIT', message: '點擊太快了，請稍候' };
+    }
+    b.lastReactByUuid.set(cleanUuid, now);
+    b.reactions[key] = (b.reactions[key] || 0) + 1;
+    b.recentReactions.push({ id: `r_${now}_${Math.random().toString(36).slice(2, 6)}`, emoji: key, ts: now });
+    if (b.recentReactions.length > 30) b.recentReactions.shift();
+    room.session.version++;
+    this._notify(room.roomId, 'data');
+    return { ok: true, emoji: key, reactions: b.reactions };
+  }
+
   async resolveShortLink(roomId, slug) {
     const clean = sanitizeLinkSlug(slug);
     if (!clean) return null;
@@ -862,6 +934,8 @@ export class MemoryRoomStore {
           recentBlessings: b.blessings.slice(-1200),
           messages: b.messages.filter((m) => !m.hidden).slice(-80),
           spotlightId: b.spotlightId,
+          reactions: b.reactions || { clap: 0, fire: 0, idea: 0, confused: 0 },
+          recentReactions: (b.recentReactions || []).slice(-24),
         }
       : null;
 
@@ -952,6 +1026,54 @@ export class MemoryRoomStore {
     room.session.version++;
     this._notify(room.roomId, 'deck');
     return room;
+  }
+
+  async getSessionReport(roomId) {
+    const room = this._ensureRoom(roomId);
+    const items = [];
+    let totalInteractions = 0;
+    const uniqueVoters = new Set();
+
+    for (const s of room.deck) {
+      if (s.mode === 'SLIDE') continue;
+      const b = room.responses.get(s.order) || createResponseBucket(s);
+      totalInteractions += b.totalVotes || 0;
+      for (const v of b.voters || []) uniqueVoters.add(v);
+      const optionsSummary = (s.options || []).map((opt) => {
+        const count = b.counts?.[opt.key] || 0;
+        const pct = b.totalVotes > 0 ? Math.round((count / b.totalVotes) * 1000) / 10 : 0;
+        return { key: opt.key, label: opt.label, count, pct, isCorrect: s.mode === 'MYTH' && s.correctOpt === opt.key };
+      });
+      const mythCorrectCount = s.mode === 'MYTH' && s.correctOpt ? (b.counts?.[s.correctOpt] || 0) : 0;
+      items.push({
+        order: s.order,
+        id: s.id,
+        mode: s.mode,
+        title: s.title,
+        subtitle: s.subtitle || '',
+        totalVotes: b.totalVotes || 0,
+        options: optionsSummary,
+        correctOpt: s.correctOpt || '',
+        explanation: s.explanation || '',
+        mythAccuracyPct: s.mode === 'MYTH' && b.totalVotes > 0 ? Math.round((mythCorrectCount / b.totalVotes) * 1000) / 10 : null,
+        avgSpectrum: s.mode === 'SPECTRUM' && b.totalVotes > 0 ? Math.round((b.sumScore / b.totalVotes) * 10) / 10 : null,
+        avgX: s.mode === 'QUADRANT' && b.totalVotes > 0 ? Math.round((b.sumX / b.totalVotes) * 10) / 10 : null,
+        avgY: s.mode === 'QUADRANT' && b.totalVotes > 0 ? Math.round((b.sumY / b.totalVotes) * 10) / 10 : null,
+        blessings: s.mode === 'TREE' ? (b.blessings || []).slice(-100).map((x) => x.text) : [],
+        messages: s.mode === 'DANMAKU' ? (b.messages || []).filter((m) => !m.hidden).slice(-100).map((m) => ({ tag: m.tag, text: m.text })) : [],
+      });
+    }
+
+    return {
+      roomId: room.roomId,
+      generatedAt: new Date().toISOString(),
+      config: room.config,
+      totalSlides: room.deck.length,
+      interactiveSlides: items.length,
+      totalInteractions,
+      estimatedUniqueParticipants: uniqueVoters.size,
+      items,
+    };
   }
 
   async rollbackDeck(roomId) {
@@ -1156,6 +1278,7 @@ export class UpstashRedisRoomStore {
       messages: (order) => `sdi:${r}:msgs:${order}`,
       hidden: (order) => `sdi:${r}:hidden:${order}`,
       dmCooldown: (order, uuid) => `sdi:${r}:dmcd:${order}:${uuid}`,
+      reacts: (order) => `sdi:${r}:reacts:${order}`,
     };
   }
 
@@ -1669,6 +1792,28 @@ export class UpstashRedisRoomStore {
     return { ok: false, code: 'UNSUPPORTED', message: '不支援的互動模式' };
   }
 
+  async submitReaction(roomId, { emoji, uuid }) {
+    const key = String(emoji || '').trim().toLowerCase();
+    if (!VALID_REACTIONS.has(key)) {
+      return { ok: false, code: 'INVALID_REACTION', message: '不支援的表情回饋' };
+    }
+    const state = await this._loadRoom(roomId);
+    const cur = state.pkg.deck[state.session.currentIndex];
+    if (!cur) return { ok: false, code: 'NO_SLIDE', message: '目前無頁面' };
+    const k = this._keys(roomId);
+    const rk = k.resp(cur.order);
+    const now = Date.now();
+    const ev = { id: `r_${now}_${Math.random().toString(36).slice(2, 6)}`, emoji: key, ts: now };
+    await this._pipeline([
+      ['HINCRBY', rk, `react:${key}`, 1],
+      ['EXPIRE', rk, this.roomTtlSec],
+      ['RPUSH', k.reacts(cur.order), JSON.stringify(ev)],
+      ['LTRIM', k.reacts(cur.order), -30, -1],
+      ['EXPIRE', k.reacts(cur.order), this.roomTtlSec],
+    ]);
+    return { ok: true, emoji: key };
+  }
+
   async resolveShortLink(roomId, slug) {
     const clean = sanitizeLinkSlug(slug);
     if (!clean) return null;
@@ -1694,12 +1839,13 @@ export class UpstashRedisRoomStore {
   async _readStats(roomId, cur) {
     if (!cur) return { stats: null, allMessages: [] };
     const k = this._keys(roomId);
-    const [rawHash, rawPts, rawBless, rawMsgs, rawHidden] = await this._pipeline([
+    const [rawHash, rawPts, rawBless, rawMsgs, rawHidden, rawReacts] = await this._pipeline([
       ['HGETALL', k.resp(cur.order)],
       ['LRANGE', k.points(cur.order), -600, -1],
       ['LRANGE', k.blessings(cur.order), -1200, -1],
       ['LRANGE', k.messages(cur.order), -200, -1],
       ['SMEMBERS', k.hidden(cur.order)],
+      ['LRANGE', k.reacts(cur.order), -24, -1],
     ]);
 
     const h = this._hashArrayToMap(rawHash);
@@ -1735,6 +1881,13 @@ export class UpstashRedisRoomStore {
         recentBlessings: (Array.isArray(rawBless) ? rawBless : []).map((s) => JSON.parse(s)),
         messages: allMessages.filter((m) => !m.hidden).slice(-80),
         spotlightId: h.spotlightId || null,
+        reactions: {
+          clap: Number.parseInt(h['react:clap'] || '0', 10) || 0,
+          fire: Number.parseInt(h['react:fire'] || '0', 10) || 0,
+          idea: Number.parseInt(h['react:idea'] || '0', 10) || 0,
+          confused: Number.parseInt(h['react:confused'] || '0', 10) || 0,
+        },
+        recentReactions: (Array.isArray(rawReacts) ? rawReacts : []).map((s) => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean),
       },
       allMessages: allMessages.slice().reverse(),
     };
@@ -1856,6 +2009,76 @@ export class UpstashRedisRoomStore {
       ['SET', k.session, JSON.stringify(state.session), 'EX', this.roomTtlSec],
     ]);
     return state;
+  }
+
+  async getSessionReport(roomId) {
+    const state = await this._loadRoom(roomId);
+    const k = this._keys(roomId);
+    const items = [];
+    let totalInteractions = 0;
+
+    for (const s of state.pkg.deck) {
+      if (s.mode === 'SLIDE') continue;
+      const cmds = [
+        ['HGETALL', k.resp(s.order)],
+        s.mode === 'TREE' ? ['LRANGE', k.blessings(s.order), '0', '99'] : ['PING'],
+        s.mode === 'DANMAKU' ? ['LRANGE', k.messages(s.order), '0', '99'] : ['PING'],
+        s.mode === 'DANMAKU' ? ['SMEMBERS', k.hidden(s.order)] : ['PING'],
+      ];
+      const [rawResp, rawBless, rawMsgs, rawHidden] = await this._pipeline(cmds);
+      const respMap = this._hashArrayToMap(rawResp);
+      const totalVotes = Number.parseInt(respMap.totalVotes || '0', 10) || 0;
+      totalInteractions += totalVotes;
+      const counts = {};
+      for (const opt of s.options || []) {
+        counts[opt.key] = Number.parseInt(respMap[opt.key] || respMap[`c:${opt.key}`] || '0', 10) || 0;
+      }
+      const optionsSummary = (s.options || []).map((opt) => {
+        const count = counts[opt.key] || 0;
+        const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 1000) / 10 : 0;
+        return { key: opt.key, label: opt.label, count, pct, isCorrect: s.mode === 'MYTH' && s.correctOpt === opt.key };
+      });
+      const mythCorrectCount = s.mode === 'MYTH' && s.correctOpt ? (counts[s.correctOpt] || 0) : 0;
+      const sumScore = Number.parseFloat(respMap.sumScore || '0') || 0;
+      const sumX = Number.parseFloat(respMap.sumX || '0') || 0;
+      const sumY = Number.parseFloat(respMap.sumY || '0') || 0;
+      const hiddenSet = new Set(Array.isArray(rawHidden) ? rawHidden : []);
+      const blessings = Array.isArray(rawBless)
+        ? rawBless.map((x) => { try { return JSON.parse(x).text; } catch { return ''; } }).filter(Boolean)
+        : [];
+      const messages = Array.isArray(rawMsgs)
+        ? rawMsgs.map((x) => { try { return JSON.parse(x); } catch { return null; } }).filter((m) => m && !hiddenSet.has(m.id)).map((m) => ({ tag: m.tag, text: m.text }))
+        : [];
+
+      items.push({
+        order: s.order,
+        id: s.id,
+        mode: s.mode,
+        title: s.title,
+        subtitle: s.subtitle || '',
+        totalVotes,
+        options: optionsSummary,
+        correctOpt: s.correctOpt || '',
+        explanation: s.explanation || '',
+        mythAccuracyPct: s.mode === 'MYTH' && totalVotes > 0 ? Math.round((mythCorrectCount / totalVotes) * 1000) / 10 : null,
+        avgSpectrum: s.mode === 'SPECTRUM' && totalVotes > 0 ? Math.round((sumScore / totalVotes) * 10) / 10 : null,
+        avgX: s.mode === 'QUADRANT' && totalVotes > 0 ? Math.round((sumX / totalVotes) * 10) / 10 : null,
+        avgY: s.mode === 'QUADRANT' && totalVotes > 0 ? Math.round((sumY / totalVotes) * 10) / 10 : null,
+        blessings,
+        messages,
+      });
+    }
+
+    return {
+      roomId: state.roomId,
+      generatedAt: new Date().toISOString(),
+      config: state.pkg.config,
+      totalSlides: state.pkg.deck.length,
+      interactiveSlides: items.length,
+      totalInteractions,
+      estimatedUniqueParticipants: null,
+      items,
+    };
   }
 
   async rollbackDeck(roomId) {
