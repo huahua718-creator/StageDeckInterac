@@ -8,7 +8,7 @@ import QRCode from 'qrcode';
 import { deckToCsvText, listPresets, loadDeckFromCsvTexts, loadDeckPackage, loadPreset, VALID_LAYOUTS, VALID_MODES, VALID_THEMES } from './sheets.mjs';
 import { createRoomStore, previewMutateDeck, sanitizeRoomId, validateDeck } from './store.mjs';
 import { generateBatchImagePrompts, generateSlideIllustration, saveDataUrlImage } from './media.mjs';
-import { generateDeckWithAI, generateSummarySlideFromReport, polishSlideWithAI } from './ai.mjs';
+import { BYOK_PROVIDERS, generateDeckWithAI, generateSummarySlideFromReport, polishSlideWithAI, testByokConnection } from './ai.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -480,6 +480,25 @@ export async function createAppContext() {
 </body></html>`;
   }
 
+  function isServerAiMasterOnly() {
+    return /^(1|true|yes)$/i.test(String(process.env.SERVER_AI_MASTER_ONLY || '').trim());
+  }
+
+  function extractByokFromReq(req, body, auth) {
+    const provider = String(req.headers['x-ai-provider'] || body?.aiProvider || 'gemini').trim().toLowerCase();
+    const apiKey = String(
+      req.headers['x-ai-api-key'] ||
+      req.headers['x-gemini-api-key'] ||
+      body?.aiApiKey ||
+      body?.geminiApiKey ||
+      ''
+    ).trim();
+    const model = String(req.headers['x-ai-model'] || body?.aiModel || '').trim();
+    const baseUrl = String(req.headers['x-ai-base-url'] || body?.aiBaseUrl || '').trim();
+    const allowServerFallback = !isServerAiMasterOnly() || auth?.role === 'master';
+    return { provider, apiKey, model, baseUrl, allowServerFallback };
+  }
+
   function buildPreviewUrls(origin, targetRoom) {
     const q = encodeURIComponent(targetRoom);
     return {
@@ -771,7 +790,9 @@ export async function createAppContext() {
           ok: true,
           role: auth.role,
           remoteToken: auth.roomToken || '',
-          hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+          hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY) && (!isServerAiMasterOnly() || auth.role === 'master'),
+          serverAiMasterOnly: isServerAiMasterOnly(),
+          byokProviders: BYOK_PROVIDERS,
           hasBlobStorage: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
           rooms: visibleRooms,
           roomAccessList: auth.role === 'master' ? await store.listRoomAccess() : [],
@@ -901,7 +922,9 @@ export async function createAppContext() {
           ...(await store.getAdminState(roomId)),
           role: auth.role,
           remoteToken: auth.roomToken || '',
-          hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+          hasServerGeminiKey: Boolean(process.env.GEMINI_API_KEY) && (!isServerAiMasterOnly() || auth.role === 'master'),
+          serverAiMasterOnly: isServerAiMasterOnly(),
+          byokProviders: BYOK_PROVIDERS,
           hasBlobStorage: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
         });
       }
@@ -1014,14 +1037,17 @@ export async function createAppContext() {
       if (req.method === 'POST' && pathname === '/api/admin/generate-prompts') {
         const body = await readJsonBody(req);
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
-        const auth = await getAuthRole(req, body, targetRoom);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
         if (!auth.ok) {
           return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
         const curState = await store.getAdminState(targetRoom);
-        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
+        const byok = extractByokFromReq(req, body, auth);
+        if (!byok.apiKey && !byok.allowServerFallback) {
+          return sendJson(res, 400, { ok: false, message: '此房間為 BYOK 模式，請在「✨ AI 副駕駛」輸入您自己的 API Key' });
+        }
         const prompts = await generateBatchImagePrompts({
-          apiKey,
+          apiKey: byok.apiKey,
           slides: body.slides || [],
           styleLabel: body.styleLabel || '現代扁平向量插畫',
           bgTheme: curState.config?.bg_theme || 'DARK_NEBULA',
@@ -1034,14 +1060,17 @@ export async function createAppContext() {
       if (req.method === 'POST' && pathname === '/api/admin/generate-image') {
         const body = await readJsonBody(req);
         const targetRoom = sanitizeRoomId(body.roomId || roomId);
-        const auth = await getAuthRole(req, body, targetRoom);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
         if (!auth.ok) {
           return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
         const curState = await store.getAdminState(targetRoom);
-        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
+        const byok = extractByokFromReq(req, body, auth);
+        if (!byok.apiKey && !byok.allowServerFallback) {
+          return sendJson(res, 400, { ok: false, message: '此房間為 BYOK 模式，請輸入您自己的 Gemini API Key 以生成插圖' });
+        }
         const saved = await generateSlideIllustration({
-          apiKey,
+          apiKey: byok.apiKey,
           prompt: body.prompt || '',
           title: body.title || '',
           subtitle: body.subtitle || '',
@@ -1065,6 +1094,19 @@ export async function createAppContext() {
         });
       }
 
+      // Admin BYOK Key Connection Test
+      if (req.method === 'POST' && pathname === '/api/admin/ai-test-key') {
+        const body = await readJsonBody(req);
+        const targetRoom = sanitizeRoomId(body.roomId || roomId);
+        const auth = await getAuthRole(req, body, targetRoom, reqUrl);
+        if (!auth.ok) {
+          return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
+        }
+        const byok = extractByokFromReq(req, body, auth);
+        const result = await testByokConnection(byok);
+        return sendJson(res, 200, result);
+      }
+
       // Admin AI Lecture Copilot: Generate Full Interactive Deck
       if (req.method === 'POST' && pathname === '/api/admin/ai-generate-deck') {
         const body = await readJsonBody(req, 524288);
@@ -1073,9 +1115,9 @@ export async function createAppContext() {
         if (!auth.ok) {
           return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
-        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
+        const byok = extractByokFromReq(req, body, auth);
         const generated = await generateDeckWithAI({
-          apiKey,
+          ...byok,
           topic: body.topic,
           audience: body.audience,
           durationMin: body.durationMin,
@@ -1096,6 +1138,7 @@ export async function createAppContext() {
         return sendJson(res, 200, {
           ok: true,
           model: generated.model,
+          usingUserKey: Boolean(generated.usingUserKey),
           fallback: generated.fallback,
           validation: validateDeck(nextState.deckList || [], generated.slides),
           state: nextState,
@@ -1114,9 +1157,9 @@ export async function createAppContext() {
         const idx = Number.isInteger(Number(body.index)) ? Number(body.index) : curState.idx;
         const slide = curState.deckList?.[idx];
         if (!slide) return sendJson(res, 404, { ok: false, message: '找不到目標頁面' });
-        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
+        const byok = extractByokFromReq(req, body, auth);
         const polished = await polishSlideWithAI({
-          apiKey,
+          ...byok,
           slide,
           instruction: body.instruction || '潤飾得更精煉生動，並補上講者提詞',
         });
@@ -1128,6 +1171,7 @@ export async function createAppContext() {
         return sendJson(res, 200, {
           ok: true,
           model: polished.model,
+          usingUserKey: Boolean(polished.usingUserKey),
           fallback: polished.fallback,
           state: await store.getAdminState(targetRoom),
         });
@@ -1142,8 +1186,8 @@ export async function createAppContext() {
           return sendJson(res, auth.status || 401, { ok: false, message: auth.message || '未授權' });
         }
         const report = await store.getSessionReport(targetRoom);
-        const apiKey = req.headers['x-gemini-api-key'] || body.geminiApiKey || '';
-        const summary = await generateSummarySlideFromReport({ apiKey, report });
+        const byok = extractByokFromReq(req, body, auth);
+        const summary = await generateSummarySlideFromReport({ ...byok, report });
         const curState = await store.getAdminState(targetRoom);
         await store.mutateDeck(targetRoom, {
           op: 'upsert',
@@ -1154,6 +1198,7 @@ export async function createAppContext() {
         return sendJson(res, 200, {
           ok: true,
           model: summary.model,
+          usingUserKey: Boolean(summary.usingUserKey),
           fallback: summary.fallback,
           state: await store.getAdminState(targetRoom),
         });

@@ -12,25 +12,111 @@ function extractJsonBlock(rawText) {
   return JSON.parse(candidate);
 }
 
-async function callGeminiText(apiKey, prompt) {
-  const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
-  if (!key) return null;
-  const ai = new GoogleGenAI({ apiKey: key });
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-  let lastErr = null;
-  for (const model of models) {
-    try {
-      const resp = await ai.models.generateContent({
-        model,
-        contents: prompt,
-      });
-      const text = resp?.text || resp?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (text) return { text, model };
-    } catch (err) {
-      lastErr = err;
+export const BYOK_PROVIDERS = {
+  gemini: { label: 'Google Gemini', defaultModel: 'gemini-2.5-flash' },
+  openai: { label: 'OpenAI', defaultModel: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' },
+  anthropic: { label: 'Anthropic Claude', defaultModel: 'claude-3-5-sonnet-latest', baseUrl: 'https://api.anthropic.com/v1' },
+  openrouter: { label: 'OpenRouter', defaultModel: 'google/gemini-2.5-flash', baseUrl: 'https://openrouter.ai/api/v1' },
+  'openai-compat': { label: '自訂 OpenAI 相容 (Groq / DeepSeek / Ollama)', defaultModel: 'gpt-4o-mini' },
+};
+
+export function resolveByokConfig(opts = {}) {
+  const rawProv = String(opts.provider || 'gemini').trim().toLowerCase();
+  const provider = rawProv in BYOK_PROVIDERS ? rawProv : 'gemini';
+  const userKey = String(opts.apiKey || '').trim();
+  const allowServerFallback = opts.allowServerFallback !== false;
+  const serverKey = provider === 'gemini' && allowServerFallback ? String(process.env.GEMINI_API_KEY || '').trim() : '';
+  const apiKey = userKey || serverKey;
+  const usingUserKey = Boolean(userKey);
+  const model = String(opts.model || '').trim() || BYOK_PROVIDERS[provider].defaultModel;
+  const baseUrl = String(opts.baseUrl || BYOK_PROVIDERS[provider].baseUrl || '').trim().replace(/\/+$/, '');
+  return { provider, apiKey, usingUserKey, model, baseUrl };
+}
+
+async function callLLMText(byokOpts, prompt) {
+  const cfg = resolveByokConfig(byokOpts);
+  if (!cfg.apiKey) return null;
+
+  if (cfg.provider === 'gemini') {
+    const ai = new GoogleGenAI({ apiKey: cfg.apiKey });
+    const models = byokOpts?.model ? [cfg.model] : ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    let lastErr = null;
+    for (const model of models) {
+      try {
+        const resp = await ai.models.generateContent({ model, contents: prompt });
+        const text = resp?.text || resp?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (text) return { text, model, provider: 'gemini', usingUserKey: cfg.usingUserKey };
+      } catch (err) {
+        lastErr = err;
+      }
     }
+    throw lastErr || new Error('Gemini 呼叫失敗');
   }
-  throw lastErr || new Error('Gemini 呼叫失敗');
+
+  if (cfg.provider === 'anthropic') {
+    const url = `${cfg.baseUrl || 'https://api.anthropic.com/v1'}/messages`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': cfg.apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: cfg.model,
+        max_tokens: 4096,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error?.message || `Anthropic HTTP ${res.status}`);
+    const text = (data?.content || []).map((c) => c?.text || '').join('\n').trim();
+    if (!text) throw new Error('Anthropic 回傳空白內容');
+    return { text, model: cfg.model, provider: 'anthropic', usingUserKey: cfg.usingUserKey };
+  }
+
+  // OpenAI / OpenRouter / OpenAI-Compatible
+  if (!/^https?:\/\//i.test(cfg.baseUrl)) {
+    throw new Error('請填寫有效的 API Base URL（需以 http:// 或 https:// 開頭）');
+  }
+  const url = cfg.baseUrl.endsWith('/chat/completions') ? cfg.baseUrl : `${cfg.baseUrl}/chat/completions`;
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${cfg.apiKey}`,
+  };
+  if (cfg.provider === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://stagedeckinteract.app';
+    headers['X-Title'] = 'StageDeckInteract';
+  }
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: cfg.model,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.7,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || `${BYOK_PROVIDERS[cfg.provider].label} HTTP ${res.status}`);
+  const text = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!text) throw new Error('模型回傳空白內容');
+  return { text, model: cfg.model, provider: cfg.provider, usingUserKey: cfg.usingUserKey };
+}
+
+export async function testByokConnection(byokOpts = {}) {
+  const cfg = resolveByokConfig(byokOpts);
+  if (!cfg.apiKey) {
+    throw new Error('尚未輸入 API Key（或此房間不允許使用站台內建額度）');
+  }
+  const res = await callLLMText(byokOpts, 'Reply with exactly one word: OK');
+  return {
+    ok: true,
+    provider: res.provider,
+    model: res.model,
+    usingUserKey: res.usingUserKey,
+    reply: res.text.slice(0, 40),
+  };
 }
 
 function buildFallbackDeck({ topic, audience, durationMin, slideCount, bgTheme }) {
@@ -128,7 +214,11 @@ function buildFallbackDeck({ topic, audience, durationMin, slideCount, bgTheme }
 }
 
 export async function generateDeckWithAI({
+  provider = 'gemini',
   apiKey = '',
+  model = '',
+  baseUrl = '',
+  allowServerFallback = true,
   topic = '',
   audience = '與會來賓',
   durationMin = 60,
@@ -139,8 +229,8 @@ export async function generateDeckWithAI({
   const cleanTopic = String(topic || '').trim();
   if (!cleanTopic) throw new Error('請輸入講座主題');
 
-  const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
-  if (!key) {
+  const cfg = resolveByokConfig({ provider, apiKey, model, baseUrl, allowServerFallback });
+  if (!cfg.apiKey) {
     return buildFallbackDeck({ topic: cleanTopic, audience, durationMin, slideCount, bgTheme });
   }
 
@@ -182,7 +272,7 @@ export async function generateDeckWithAI({
 2. 穿插 3~4 題不同類型的互動題（BUBBLE、MYTH、QUADRANT、TREE、DANMAKU），MYTH 一定要填 correctOpt 與 explanation。
 3. 每頁都要有自然實用的 speakerNote。`;
 
-  const res = await callGeminiText(key, prompt);
+  const res = await callLLMText({ provider, apiKey, model, baseUrl, allowServerFallback }, prompt);
   const parsed = extractJsonBlock(res.text);
   if (!Array.isArray(parsed?.slides) || parsed.slides.length === 0) {
     throw new Error('AI 未回傳有效的 slides 陣列，請重試');
@@ -190,20 +280,30 @@ export async function generateDeckWithAI({
   return {
     config: parsed.config || { event_title: cleanTopic, bg_theme: bgTheme || 'DARK_NEBULA' },
     slides: parsed.slides,
-    model: res.model,
+    model: `${res.provider}/${res.model}`,
+    usingUserKey: res.usingUserKey,
     fallback: false,
   };
 }
 
-export async function polishSlideWithAI({ apiKey = '', slide = {}, instruction = '潤飾得更精煉生動，並補上講者提詞' }) {
-  const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
-  if (!key) {
+export async function polishSlideWithAI({
+  provider = 'gemini',
+  apiKey = '',
+  model = '',
+  baseUrl = '',
+  allowServerFallback = true,
+  slide = {},
+  instruction = '潤飾得更精煉生動，並補上講者提詞',
+}) {
+  const cfg = resolveByokConfig({ provider, apiKey, model, baseUrl, allowServerFallback });
+  if (!cfg.apiKey) {
     return {
       slideData: {
         ...slide,
         speakerNote: slide.speakerNote || `這頁聚焦於「${slide.title || '本頁主題'}」，請先帶大家看核心重點，再補充現場案例。`,
       },
       model: 'template-fallback',
+      usingUserKey: false,
       fallback: true,
     };
   }
@@ -211,18 +311,26 @@ export async function polishSlideWithAI({ apiKey = '', slide = {}, instruction =
 指令：${instruction}
 原始頁面 JSON：
 ${JSON.stringify(slide, null, 2)}`;
-  const res = await callGeminiText(key, prompt);
+  const res = await callLLMText({ provider, apiKey, model, baseUrl, allowServerFallback }, prompt);
   const parsed = extractJsonBlock(res.text);
   return {
     slideData: { ...slide, ...parsed },
-    model: res.model,
+    model: `${res.provider}/${res.model}`,
+    usingUserKey: res.usingUserKey,
     fallback: false,
   };
 }
 
-export async function generateSummarySlideFromReport({ apiKey = '', report }) {
+export async function generateSummarySlideFromReport({
+  provider = 'gemini',
+  apiKey = '',
+  model = '',
+  baseUrl = '',
+  allowServerFallback = true,
+  report,
+}) {
   const items = report?.items || [];
-  const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
+  const cfg = resolveByokConfig({ provider, apiKey, model, baseUrl, allowServerFallback });
 
   // Deterministic summary fallback (works even without Gemini API key!)
   const buildDeterministicSummary = () => {
@@ -257,7 +365,7 @@ export async function generateSummarySlideFromReport({ apiKey = '', report }) {
     };
   };
 
-  if (!key || items.length === 0) {
+  if (!cfg.apiKey || items.length === 0) {
     return buildDeterministicSummary();
   }
 
@@ -274,7 +382,7 @@ export async function generateSummarySlideFromReport({ apiKey = '', report }) {
 }
 本場互動報告 JSON：
 ${JSON.stringify(report, null, 2).slice(0, 6000)}`;
-    const res = await callGeminiText(key, prompt);
+    const res = await callLLMText({ provider, apiKey, model, baseUrl, allowServerFallback }, prompt);
     const parsed = extractJsonBlock(res.text);
     return {
       slideData: {
@@ -285,7 +393,8 @@ ${JSON.stringify(report, null, 2).slice(0, 6000)}`;
         body: parsed.body || '',
         speakerNote: parsed.speakerNote || '',
       },
-      model: res.model,
+      model: `${res.provider}/${res.model}`,
+      usingUserKey: res.usingUserKey,
       fallback: false,
     };
   } catch {

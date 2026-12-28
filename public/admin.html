@@ -1228,6 +1228,44 @@
         <button type="button" onclick="$('copilotModal').classList.remove('show')" class="ghost xs">關閉</button>
       </div>
 
+      <div class="card" style="background:#0c1426;margin-bottom:12px;border-color:rgba(34,197,94,.38)">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <div style="font-weight:800;font-size:13px">🔑 BYOK 自帶 AI API Key（僅存於您的瀏覽器，不寫入伺服器資料庫）</div>
+          <span id="byokStatusBadge" class="tag">檢查中</span>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>AI 供應商 (Provider)</label>
+            <select id="byokProviderSel">
+              <option value="gemini">Google Gemini（預設）</option>
+              <option value="openai">OpenAI (GPT)</option>
+              <option value="anthropic">Anthropic Claude</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="openai-compat">自訂 OpenAI 相容 (Groq / DeepSeek / Ollama)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>模型名稱（選填，留空用預設）</label>
+            <input id="byokModelInput" type="text" placeholder="gemini-2.5-flash">
+          </div>
+        </div>
+        <div class="field" id="byokBaseUrlWrap" style="display:none">
+          <label>自訂 API Base URL（例：https://api.groq.com/openai/v1）</label>
+          <input id="byokBaseUrlInput" type="text" placeholder="https://api.openai.com/v1">
+        </div>
+        <div class="row" style="gap:8px;margin-bottom:6px">
+          <input id="byokKeyInput" type="password" placeholder="貼上您的 API Key（sk-... / AIza... / sk-ant-...）" style="flex:1;min-width:200px">
+          <button type="button" id="byokTestBtn" class="sky xs">🔌 測試連線</button>
+          <button type="button" id="byokClearBtn" class="ghost xs">🗑 清除</button>
+        </div>
+        <div class="row" style="justify-content:space-between">
+          <label class="muted" style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input id="byokRememberChk" type="checkbox"> 記住於本機瀏覽器（關閉分頁仍保留；公用電腦請勿勾選）
+          </label>
+          <span id="byokTestMsg" class="muted" style="font-size:12px"></span>
+        </div>
+      </div>
+
       <div class="card" style="background:#0c1426;margin-bottom:12px">
         <div style="font-weight:800;font-size:13px;margin-bottom:8px">🚀 1. 一鍵生成整份互動簡報</div>
         <div class="field"><label>講座主題 *</label><input id="cpTopic" type="text" placeholder="例：用 AI 工具打造高效教學與備課工作流"></div>
@@ -1726,6 +1764,13 @@
       const fullUrl = `${url}${sep}room=${encodeURIComponent(roomId)}`;
       const headers = { 'x-admin-password': pwd };
       if (geminiKey) headers['x-gemini-api-key'] = geminiKey;
+      const byok = window._sdiGetByok?.();
+      if (byok) {
+        if (byok.provider) headers['x-ai-provider'] = byok.provider;
+        if (byok.apiKey) headers['x-ai-api-key'] = byok.apiKey;
+        if (byok.model) headers['x-ai-model'] = byok.model;
+        if (byok.baseUrl) headers['x-ai-base-url'] = byok.baseUrl;
+      }
       const opts = { method, headers };
       if (body) {
         headers['Content-Type'] = 'application/json';
@@ -3411,6 +3456,7 @@ order,mode,layout,title,subtitle,body,media_url,image_prompt,opt_1,opt_2,opt_3,o
       uiConfirm,
       getPvExpanded: () => pvExpanded,
       setPvExpanded: (v) => { pvExpanded = Boolean(v); },
+      hasServerGeminiKey: () => hasServerGeminiKey,
       resizePreviewFrames,
       syncPreviewFrames,
     };

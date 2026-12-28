@@ -16,6 +16,7 @@ import {
 } from '../src/sheets.mjs';
 import { MemoryRoomStore } from '../src/store.mjs';
 import { createAppContext } from '../src/router.mjs';
+import { resolveByokConfig } from '../src/ai.mjs';
 import vercelHandler from '../api/index.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -818,6 +819,35 @@ async function runTests() {
       const mRes = await fetch(`${base}${modPath}`);
       assert.equal(mRes.status, 200, `${modPath} should return HTTP 200`);
       assert.ok((mRes.headers.get('content-type') || '').includes('javascript'));
+    }
+
+    // Verify Multi-Provider BYOK config resolution, SERVER_AI_MASTER_ONLY guard, and UI hooks
+    assert.ok(adminHtml.includes('byokProviderSel') && adminHtml.includes('byokKeyInput') && adminHtml.includes('byokTestBtn'), 'admin should include BYOK provider/key/test controls');
+    const cOpenAi = resolveByokConfig({ provider: 'openai', apiKey: 'sk-test-123', allowServerFallback: false });
+    assert.equal(cOpenAi.provider, 'openai');
+    assert.equal(cOpenAi.model, 'gpt-4o-mini');
+    assert.equal(cOpenAi.usingUserKey, true);
+    const cBlocked = resolveByokConfig({ provider: 'gemini', apiKey: '', allowServerFallback: false });
+    assert.equal(cBlocked.apiKey, '', 'Server key fallback must be blocked when allowServerFallback=false');
+
+    const prevMasterOnly = process.env.SERVER_AI_MASTER_ONLY;
+    process.env.SERVER_AI_MASTER_ONLY = '1';
+    try {
+      const demoTestKey = await fetch(`${base}/api/admin/ai-test-key?room=demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      assert.equal(demoTestKey.status, 500, 'Demo room without user key should fail ai-test-key under SERVER_AI_MASTER_ONLY=1');
+      const demoGenImg = await fetch(`${base}/api/admin/generate-image?room=demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'test' }),
+      });
+      assert.equal(demoGenImg.status, 400, 'Demo room without user key should be blocked from server image generation under SERVER_AI_MASTER_ONLY=1');
+    } finally {
+      if (prevMasterOnly === undefined) delete process.env.SERVER_AI_MASTER_ONLY;
+      else process.env.SERVER_AI_MASTER_ONLY = prevMasterOnly;
     }
 
     // Verify sea preset static PDF assets & room state over HTTP
